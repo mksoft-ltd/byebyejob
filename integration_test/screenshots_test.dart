@@ -18,6 +18,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:integration_test/integration_test.dart';
 
+/// Capture exactly one slug and stop, e.g. `--dart-define=SCREENSHOT_ONLY=05_us`.
+///
+/// **The iOS simulator requires this, one run per slug.** `binding.takeScreenshot`
+/// does not work there at all (it returns the launch storyboard layer), so the
+/// driver is configured to photograph the simulator from the host with
+/// `xcrun simctl` instead. But the driver delivers its `onScreenshot` callbacks
+/// *after* the test body has finished, so every host-side grab photographs
+/// whichever screen the run happened to end on. Taken in one pass, all five
+/// shots of the `pro` run came back byte-identical — five copies of `05_us`,
+/// under a green run and a "screenshot: ..." line per slug.
+///
+/// So on iOS the only ordering that makes a host grab correct is to make the
+/// wanted screen the last one: one slug per run. Android needs none of this —
+/// it captures in-process off the Flutter surface and a single pass is right.
+const _onlySlug = String.fromEnvironment('SCREENSHOT_ONLY');
+
 /// Drives the app through the six store screenshots.
 ///
 /// Run it with `flutter drive`, never `flutter test` — see
@@ -50,6 +66,9 @@ import 'package:integration_test/integration_test.dart';
 /// authority on what each shot must contain; change all three together.
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  /// True once this run has taken the one shot it was asked for.
+  bool stopAfter(String slug) => _onlySlug.isNotEmpty && _onlySlug == slug;
 
   setUpAll(() async {
     // Android has to render into an image before it can be captured; on iOS
@@ -117,6 +136,29 @@ void main() {
     await settle(tester);
   }
 
+  /// The band of the screen the user can actually see.
+  ///
+  /// The app bar and the bottom navigation bar are opaque and are painted over
+  /// the scroll view, so the screen rectangle is not the visible rectangle.
+  /// This mattered: `01_result` was scrolled with `topAt: 24`, which put the
+  /// "Gross Total" and "Net Total" card titles — the two elements the card
+  /// exists for — *behind* the app bar, and sliced the two hero figures in
+  /// half at the top edge. A bounds check against the screen passed it, and
+  /// the run reported green with an unusable lead screenshot.
+  Rect visibleBand(WidgetTester tester) {
+    final screen = tester.getRect(find.byType(MaterialApp));
+    final appBar = find.byType(AppBar);
+    final nav = find.byType(BottomNavigationBar);
+    return Rect.fromLTRB(
+      screen.left,
+      appBar.evaluate().isEmpty
+          ? screen.top
+          : tester.getRect(appBar.first).bottom,
+      screen.right,
+      nav.evaluate().isEmpty ? screen.bottom : tester.getRect(nav.first).top,
+    );
+  }
+
   ScrollableState scrollerOf(WidgetTester tester) =>
       tester.state<ScrollableState>(find.byType(Scrollable).first);
 
@@ -136,7 +178,11 @@ void main() {
     expect(what, findsWidgets,
         reason: 'cannot scroll to something that is not in the tree');
     final position = scrollerOf(tester).position;
-    final delta = tester.getRect(what.first).top - topAt;
+    // Measured from the bottom of the app bar, not the top of the screen —
+    // every call site means "this far below the chrome", and the screen-
+    // relative reading silently parked elements behind the app bar.
+    final delta =
+        tester.getRect(what.first).top - (visibleBand(tester).top + topAt);
     position.jumpTo(
       (position.pixels + delta).clamp(
         position.minScrollExtent,
@@ -179,13 +225,14 @@ void main() {
   /// source link, the disclaimer, the free column.
   void expectInFrame(WidgetTester tester, String description, Finder what) {
     expect(what, findsWidgets, reason: '$description is not on screen at all');
-    final screen = tester.getRect(find.byType(MaterialApp));
+    final visible = visibleBand(tester);
     final rect = tester.getRect(what.first);
     expect(
-      rect.top >= screen.top && rect.bottom <= screen.bottom,
+      rect.top >= visible.top && rect.bottom <= visible.bottom,
       isTrue,
-      reason: '$description is outside the frame ($rect vs $screen), so this '
-          'capture is not usable as store creative',
+      reason: '$description is not in the visible band ($rect vs $visible) — '
+          'either off screen, or behind the app bar or the bottom navigation '
+          'bar, so this capture is not usable as store creative',
     );
   }
 
@@ -258,17 +305,26 @@ void main() {
         reason: 'the seeded calculation did not run, so this is a shot of an '
             'empty form');
 
-    await scrollSoThat(tester, find.text('Net Total'));
+    // The Notice Pay row used to be pinned here too and is deliberately not
+    // any more. Measured with the chrome excluded, the visible band is 752
+    // points on the 411x914 Android emulator and 746 on the 440x956 iPhone
+    // 17 Pro Max, and the five-element span is 746 — so the same shot passed
+    // on Android and failed on iOS by a single point. That is screenshot_specs
+    // §4a arriving from a new direction: a results shot pins the elements it
+    // genuinely needs, and the fifth was never one of them. Notice Pay still
+    // lands in or just under the fold, which reads as more-below rather than
+    // as a missing row.
+    await scrollSoThat(tester, find.text('Net Total'), topAt: 12);
     for (final entry in {
       'the net total': find.text('Net Total'),
       'the gross total': find.text('Gross Total'),
       'the breakdown heading': find.text(AppStrings.breakdown),
       'the statutory redundancy row': find.text('Statutory Redundancy Pay'),
-      'the notice pay row': find.text('Notice Pay'),
     }.entries) {
       expectInFrame(tester, entry.key, entry.value);
     }
     await shutter(tester, '01_result');
+    if (stopAfter('01_result')) return;
 
     // 02_breakdown — the same result, scrolled to the official sources.
     //
@@ -287,6 +343,7 @@ void main() {
       expectInFrame(tester, entry.key, entry.value);
     }
     await shutter(tester, '02_breakdown');
+    if (stopAfter('02_breakdown')) return;
 
     // 03_comparison — an offer that falls short on one line.
     await go(tester, container, '/offer-comparison');
@@ -303,6 +360,7 @@ void main() {
       expectInFrame(tester, entry.key, entry.value);
     }
     await shutter(tester, '03_comparison');
+    if (stopAfter('03_comparison')) return;
 
     // 04_checklist — first stage partly ticked, so both states show.
     // Deliberately not /more/reminders: a dated list beside "what to do next"
@@ -312,6 +370,7 @@ void main() {
     await _tickFirstItems(tester, settle);
     expectInFrame(tester, 'the progress indicator', find.text(AppStrings.progress));
     await shutter(tester, '04_checklist');
+    if (stopAfter('04_checklist')) return;
 
     // 05_us — the severance estimator with a result and the WARN-aware notes.
     //
@@ -353,8 +412,43 @@ Future<void> _fillComparison(
   await _pickDate(
       tester, 'Employment Start Date', ScreenshotSeed.startDate, settle);
 
-  await tester.tap(find.text(AppStrings.compare));
+  // Both date dialogs are dismissed with the soft keyboard still up, because
+  // the harness types the date rather than driving the calendar grid. Tapping
+  // Compare straight after lands on the modal barrier in _RenderTheater while
+  // the route is still animating out — the tap is swallowed, no result is
+  // built, and the only symptom is a hit-test *warning* on stdout followed two
+  // helpers later by "Comparison Results is not in the tree". Put the keyboard
+  // away, let the route finish, and confirm the button is really hittable.
+  FocusManager.instance.primaryFocus?.unfocus();
   await settle(tester);
+
+  final compare = find.text(AppStrings.compare);
+  await tester.ensureVisible(compare);
+  await settle(tester, cycles: 4);
+  await tester.tap(compare);
+  await settle(tester);
+
+  // _compare() validates and bails via a SnackBar rather than throwing, so a
+  // rejected form reads downstream as "Comparison Results is not in the tree",
+  // which sends whoever is fixing it to the results widget instead of to the
+  // field that is actually empty. Surface the app's own message here.
+  final complaint = find.descendant(
+    of: find.byType(SnackBar),
+    matching: find.byType(Text),
+  );
+  if (complaint.evaluate().isNotEmpty) {
+    fail('the Compare button refused the form: '
+        '"${tester.widget<Text>(complaint.first).data}"');
+  }
+
+  expect(
+    find.text('Comparison Results'),
+    findsOneWidget,
+    reason: 'Compare was tapped, the form was not rejected, and no result was '
+        'built — so the tap never reached the button. Check stdout for a '
+        '"would not hit test" warning: something is still absorbing pointers '
+        'over it, which on this screen means a date dialog mid-dismissal',
+  );
 }
 
 /// Ticks the first two checklist rows so the done and outstanding states, and

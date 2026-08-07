@@ -28,14 +28,25 @@ window.BBJ_SCREENS = [
     slug: '01_result',
     screen: 'Calculator — UK result',
     run: 'pro',
-    headline: 'What the law says you’re owed',
-    accent: 'the law says',
-    sub: 'Statutory redundancy pay, worked out line by line.',
+    // Copy rule 1, and the reason it is written down. This card read "What the
+    // law says you're owed" until stage 6 (H-4). That asserts a determination of
+    // legal entitlement, directly above a screen whose own disclaimer calls the
+    // figure an estimate for guidance only — and one rendered set ships to both
+    // storefronts, so it also sat over an en-US description opening "Nothing in
+    // US law says your employer owes you a payout at all". The headline now
+    // describes the calculation, and is true under either regime.
+    headline: 'Every figure, line by line',
+    accent: 'line by line',
+    sub: 'Redundancy pay, notice and tax — each with the rule behind it.',
     state:
       'The UK calculator with the seeded case already run, scrolled so Net ' +
-      'Total sits 24px from the top. In frame: Net Total, Gross Total, the ' +
-      'Breakdown heading, the Statutory Redundancy Pay row and the Notice Pay ' +
-      'row — pinned by expectInFrame in the harness. Seed values: 11 years’ ' +
+      'Total sits 12px below the app bar. In frame: Net Total, Gross Total, ' +
+      'the Breakdown heading and the Statutory Redundancy Pay row — pinned by ' +
+      'expectInFrame in the harness. The Notice Pay row is NOT pinned: with ' +
+      'the app bar and bottom nav excluded the visible band is 752pt on the ' +
+      'Android emulator and 746pt on the 6.9" iPhone, and a five-element span ' +
+      'is 746pt, so pinning it passed on one device and failed on the other by ' +
+      'a single point. See §4a. Seed values: 11 years’ ' +
       'service, age 47, £900/week (lib/core/utils/screenshot_seed.dart), ' +
       'chosen to be unremarkable so no screenshot promises a payout the app ' +
       'cannot produce. The guidance-not-advice line is NOT in this frame — it ' +
@@ -81,8 +92,13 @@ window.BBJ_SCREENS = [
     slug: '04_checklist',
     screen: 'Guided checklist',
     run: 'pro',
-    headline: 'Know what to do next',
-    accent: 'what to do next',
+    // Was "Know what to do next" (stage 6, M-6). Milder than H-4 — it described
+    // a procedural checklist rather than a legal position — but it is the same
+    // verb doing the same work as the live v1.0 listing's "KNOW YOUR RIGHTS",
+    // on a set whose own rule 1 forbids the pattern. Renamed to state what the
+    // screen is instead of what the user will know.
+    headline: 'The steps, in order',
+    accent: 'in order',
     sub: 'A stage-by-stage checklist for the weeks ahead.',
     state:
       'The checklist with the first stage partly ticked, so both the completed ' +
@@ -138,8 +154,16 @@ window.BBJ_SCREENS = [
 // bleeding off the bottom and floats; too wide and the bottom of the app is
 // cut off.
 //
-// No iPad set until iPad support is confirmed at stage 6; the app has not been
-// laid out or tested for it.
+// iPad: decided at stage 6 (H-6). KEEP the device family, shoot NO new set, and
+// do NOT clear the six iPad screenshots the live listing carries from v1.0.
+// TARGETED_DEVICE_FAMILY is "1,2" in all three Runner configurations and the app
+// is already live with iPad installs possible, so dropping the family would
+// strand those users and read to Apple as a capability regression on an update.
+// Shooting a fresh 2064x2752 set would make the listing worse, not better: there
+// is not one LayoutBuilder, ConstrainedBox or maxWidth anywhere in lib/, so
+// honest iPad captures would show stretched phone layouts. App Store Connect
+// retains existing screenshots across a version update, so submission is not
+// blocked. Constrain content to a max width and shoot an iPad set in v1.2.
 window.BBJ_PLATFORMS = {
   ios69: { w: 1320, h: 2868, label: 'iPhone 6.9"', raw: 'ios', device: 940 },
   ios67: { w: 1290, h: 2796, label: 'iPhone 6.7"', raw: 'ios', device: 940 },

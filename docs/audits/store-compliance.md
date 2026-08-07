@@ -1219,6 +1219,100 @@ GitHub Pages switch, the placeholder screenshot set, the fastlane upload
 directories, the US-facing screenshot headline to correct before rendering, and
 the iPad and countries calls.
 
+---
+
+## Stage-7 closure (store-publisher, 2026-08-07)
+
+Every High from this audit is closed. Ticks are against verified state, not
+against a tool's exit code.
+
+| # | Finding | State |
+|---|---|---|
+| H-1 | Privacy URL 404, Pages off, project not a git repo | **CLOSED** — `git init`, reconciled with the existing remote as a fast-forward (the 1 KB January commit is preserved as our parent), pushed; Pages enabled via `gh api`; `privacy_policy.html` returns **200** and `diff` against the repo copy is empty |
+| H-2 | The raw `.md` URL Apple had on file served the January 2025 policy | **CLOSED, both halves** — the Pages HTML is now the filed URL on the editable appInfo in **both** locales, and the raw `.md` URL was overwritten by the push, so it now serves the *same current policy* rather than a contradiction. Either link a reviewer follows is right |
+| H-3 | All 18 frames were CAPTURE MISSING placeholders | **CLOSED** — six shots captured on an Android emulator **and** a 6.9" iPhone simulator, **6 unique md5s per platform**, every frame opened as an image before upload |
+| H-4 | Lead headline asserted a legal entitlement and was false on en-US | **CLOSED** — now "Every figure, line by line". M-6's "Know what to do next" went with it ("The steps, in order"), and M-4 is handled by ordering en-US so `05_us` leads |
+| H-5 | ToS predated the purchase | Closed in the 6-fix2 rebuild and present in the built IPA. **Not yet on Apple** — see the ITMS-90683 blocker below; it is on Play in versionCode 5 |
+| H-6 | iPad decision | **Recorded in `screens.js`**, device family confirmed `[1,2]` **in the shipped Info.plist**. See the amendment below |
+| H-7 | fastlane upload directories absent | **CLOSED** — created and populated by the new `store_assets/sync_fastlane.sh`, which asserts pixel dimensions and refuses to stage anything off-size |
+
+### Amendment to H-6, and a finding this audit missed
+
+H-6 reasoned that the retained v1.0 iPad screenshots were "of the same app …
+stale-but-not-false", and told stage 7 not to clear them. That is true of five
+of the six. It is not true of the sixth, and it was not true of the iPhone set
+at all.
+
+The en-US listing was still carrying a **9-shot `APP_IPHONE_65` set** from v1.0.
+Two of those files were `ChatGPT_Image_*.png`: **AI-generated marketing mockups
+with fabricated app UI** — garbled table rows under a "£12,540" figure — headed
+**"Know Your Rights"** and "Understand your entitlements and key guidance". That
+is the exact copy `docs/ASO.md` §7.2 condemns, the same advice framing H-4 was
+raised for, and it was sitting on the **US** storefront where the description
+opens "Nothing in US law says your employer owes you a payout at all". A
+fabricated-UI screenshot is also a straight Apple **2.3.3** exposure.
+
+The set was deleted; iPhone creative is now the six new captures, which App
+Store Connect scales to every smaller iPhone. One file in the iPad set was the
+same kind of mockup and was deleted too, leaving the **five genuine iPad
+simulator captures** H-6 wanted kept — confirmed by read-back.
+
+Worth stating plainly for the next audit: this listing's screenshots were never
+checked by *opening them*, only by counting them, and counting is what let two
+fabricated images survive an audit that condemned the identical wording
+elsewhere in the same listing.
+
+### A new blocker this audit did not have, and could not have had
+
+**`ITMS-90683: Missing purpose string in Info.plist` — the iOS binary cannot be
+uploaded at all.** Apple rejected builds 5 and 6 during processing, requiring
+`NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription`.
+
+This audit checked the *plist* and the *call graph* and found both clean, which
+was correct on both counts. What neither this audit nor SEC-1 checked was the
+**linked binary**, which is what Apple scans:
+
+```
+Payload/Runner.app/Runner   UIImagePickerController 6   PHAssetCollection 4
+                            PHPhotoLibrary 1            AVCaptureDevice 1
+                            DKImagePickerController 115 SDWebImage 90
+                            DKPhotoGallery 87           DKCamera 23
+```
+
+**SEC-1 and SEC-5 are the same fact.** SEC-1 removed the two purpose strings
+because no Dart call site uses those APIs; SEC-5, in the same document, recorded
+that `file_picker` under SPM links six media packages unconditionally with no
+`PICKER_MEDIA=false` opt-out. Filed apart, they read as one fix and one risk.
+Together they say the binary references camera and photo-library APIs whatever
+our code does — which is why v1.0 uploaded fine in January with the strings, and
+1.1.0 does not without them.
+
+**The generalisable lesson for the next audit: a permission finding must be
+verified against the built binary, not the source plist and the call graph.**
+`strings -a` over `Payload/*.app/*` is the whole check.
+
+One correction to SEC-1 while this is open: declaring a purpose string does
+**not** affect the privacy nutrition label — the label is about data
+*collection*, and "Data Not Collected" stays true and publishable either way.
+The real defect SEC-1 found was the *wording* ("upload document images for
+analysis", describing a server pipeline that does not exist), not the keys.
+
+Owner: flutter-architect. Either restore the keys with honest wording, or
+replace `file_picker` with a document-picker-only plugin — which removes the
+keys legitimately and closes **SEC-5**, including the three packages pinned to
+mutable git branches. `ios/Runner/Info.plist` was left untouched by stage 7.
+
+### What no API can do, established by trying it
+
+**Apple territory availability is console-only for an app that is already
+live.** `appAvailabilities` answers `403 … Allowed operations are: CREATE,
+GET_INSTANCE` to both PATCH and DELETE, and CREATE answers `409 … an
+'appAvailabilities' with a relationship to 'apps' with id '6757801661' already
+exists`. There is no per-territory write either — `PATCH
+/v2/territoryAvailabilities/<id>` is a 404. The prune to GBR + USA was therefore
+done in the console by the founder, and verified here by read-back: **2 of 175
+available, `availableInNewTerritories: false`.**
+
 The underlying app was compliant on every substantive axis throughout and remains
 so: four permissions and none of them runtime, native IAP with a reachable
 restore and no hardcoded price, honest privacy labels on both stores, the correct

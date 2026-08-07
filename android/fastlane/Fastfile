@@ -1,0 +1,48 @@
+default_platform(:android)
+
+# ByeByeJob is ALREADY LIVE on Play (app id 4974591102219120942, published
+# 19 Jan 2026, production versionCode 4). Everything here is an update, so the
+# new-app caveats do not apply: `release_status: "completed"` is accepted
+# because the app itself is no longer in draft.
+#
+# Signing is the live app's upload key — android/key.properties (alias
+# byebyejob) + android/app/keystore/release.jks. It is the only key Play will
+# accept for this package. Do not regenerate it, and do not let a lane here
+# touch it.
+
+platform :android do
+  desc "Build and upload to the internal track"
+  lane :internal do
+    Dir.chdir("../..") { sh("flutter", "build", "appbundle", "--release") }
+    supply(
+      aab: File.expand_path("../../build/app/outputs/bundle/release/app-release.aab", __dir__),
+      track: "internal",
+      release_status: "draft",
+      skip_upload_apk: true
+    )
+  end
+
+  desc "Build and upload to production as a draft release"
+  lane :release do
+    Dir.chdir("../..") { sh("flutter", "build", "appbundle", "--release") }
+    supply(
+      aab: File.expand_path("../../build/app/outputs/bundle/release/app-release.aab", __dir__),
+      track: "production",
+      # Draft on purpose. The paid->free flip, the country prune to GB+US and
+      # the re-run content rating are all console-only, and a completed release
+      # would go live before the founder has made them.
+      release_status: "draft",
+      skip_upload_apk: true
+    )
+  end
+
+  desc "Listing text, screenshots, icon and feature graphic only — no binary"
+  lane :listing do
+    supply(
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_changelogs: false,
+      track: "production"
+    )
+  end
+end

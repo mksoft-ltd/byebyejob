@@ -47,15 +47,31 @@ import 'package:integration_test/integration_test_driver_extended.dart';
 /// which is what the framing step wants anyway.
 const _simulatorUdidVar = 'SCREENSHOT_SIMULATOR_UDID';
 
+/// Must be set to the same slug as the target's `--dart-define=SCREENSHOT_ONLY`
+/// whenever that is used, because the target stopping early is only half of it.
+///
+/// A `SCREENSHOT_ONLY=03_comparison` run still *takes* `01_result` and
+/// `02_breakdown` on the way past, and every one of those callbacks arrives
+/// here after the test body has finished — so in simulator mode all three get
+/// written with a photograph of the comparison screen, silently replacing two
+/// correct files from earlier runs with duplicates. Filtering here is what
+/// makes one-slug-per-run actually produce six different images.
+const _onlySlugVar = 'SCREENSHOT_ONLY';
+
 Future<void> main() async {
   final directory = Directory(
     Platform.environment['SCREENSHOT_DIR'] ?? 'store_assets/screenshots/raw',
   );
   final simulatorUdid = Platform.environment[_simulatorUdidVar];
+  final onlySlug = Platform.environment[_onlySlugVar];
 
   await integrationDriver(
     onScreenshot:
         (String name, List<int> bytes, [Map<String, Object?>? args]) async {
+      if (onlySlug != null && onlySlug.isNotEmpty && name != onlySlug) {
+        stdout.writeln('skipped: $name (this run only writes $onlySlug)');
+        return true;
+      }
       await directory.create(recursive: true);
       final file = File('${directory.path}/$name.png');
 

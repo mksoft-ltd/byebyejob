@@ -1,0 +1,118 @@
+name: byebyejob
+description: "ByeByeJob - UK and US redundancy/severance guidance app"
+publish_to: 'none'
+
+version: 1.1.0+5
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # State management
+  flutter_riverpod: ^2.6.1
+  riverpod_annotation: ^2.6.1
+
+  # Navigation
+  go_router: ^14.6.2
+
+  # Local storage
+  hive_flutter: ^1.1.0
+
+  # No notification plugin. Reminders are an in-app list of dates, and nothing
+  # in the app schedules a local notification — `flutter_local_notifications`
+  # was a declared-but-unimported dependency contributing POST_NOTIFICATIONS
+  # and VIBRATE to the merged manifest with nothing to justify them on a store
+  # questionnaire. Add it back only alongside code that actually schedules.
+
+  # Sharing & export
+  share_plus: ^10.1.3
+  pdf: ^3.11.2
+
+  # In-app purchase (native plugin only — no third-party billing SDK)
+  in_app_purchase: ^3.2.0
+  # Already pulled in transitively by in_app_purchase; declared directly because
+  # GrandfatherService reads the App Store receipt through SKReceiptManager.
+  in_app_purchase_storekit: ^0.4.11
+
+  # File handling
+  file_picker: ^8.1.6
+  path_provider: ^2.1.5
+
+  # Formatting
+  intl: ^0.20.1
+
+  # External links
+  url_launcher: ^6.3.1
+
+  # UI helpers
+  flutter_markdown: ^0.7.4
+
+  # Models
+  freezed_annotation: ^2.4.4
+  json_annotation: ^4.9.0
+
+  # UUID generation
+  uuid: ^4.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # Drives integration_test/screenshots_test.dart, which captures the store
+  # screenshot set. Run it with `flutter drive`, never `flutter test` — see
+  # test_driver/integration_test.dart.
+  integration_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+  # Code generation
+  riverpod_generator: ^2.6.2
+  build_runner: ^2.4.13
+  freezed: ^2.5.7
+  json_serializable: ^6.9.0
+
+  # Testing
+  mocktail: ^1.0.4
+
+  # App icon generation. Config below; art sources in store_assets/branding/.
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/data/
+    - assets/icons/
+    - assets/images/
+    - assets/legal/
+
+# Regenerate with `dart run flutter_launcher_icons` after re-rendering the art
+# (`store_assets/branding/make_branding.py` then `render.sh`). The PNGs it
+# consumes live in store_assets/branding/ and are not bundled into the app —
+# they are build-time sources, so they are deliberately outside `assets:`.
+#
+# Two things this package does that have to be undone afterwards, both
+# documented in store_assets/README.md: it corrupts a project-level build
+# setting in ios/Runner.xcodeproj/project.pbxproj, and it owns
+# android/app/src/main/res/values/colors.xml (so hand-written colours go in
+# their own values file).
+flutter_launcher_icons:
+  image_path: "store_assets/branding/icon_master.png"
+  android: "ic_launcher"
+  ios: true
+  # The App Store rejects icons with an alpha channel. icon_master.png is a
+  # full-bleed opaque plate already, but the flag makes that non-negotiable.
+  remove_alpha_ios: true
+  # Whatever a launcher mask cuts away is still the navy plate.
+  adaptive_icon_background: "#1E3A5F"
+  adaptive_icon_foreground: "store_assets/branding/icon_foreground.png"
+  # Android 13+ themed icons: the launcher tints this layer's alpha, so the
+  # step reads as a gap in a solid shield rather than as two colours.
+  adaptive_icon_monochrome: "store_assets/branding/icon_foreground.png"
+  min_sdk_android: 24

@@ -1,0 +1,1 @@
+settlement,agreement,severance,notice,dismissal,employment,redundant,consultation,holiday,pilon,exit

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same as drawable/launch_background.xml. The stock template puts
+     `?android:colorBackground` here, which is white under Theme.Light and black
+     under Theme.Black — see values/window_background.xml. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/launch_background" />
+</layer-list>

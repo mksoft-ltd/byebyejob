@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen, API < 31. See values/window_background.xml for why this is
+     the same colour in light and dark. Android 12+ ignores this drawable and
+     uses the SplashScreen API instead — see values-v31/styles.xml. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/launch_background" />
+</layer-list>

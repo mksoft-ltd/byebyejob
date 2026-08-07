@@ -1,0 +1,55 @@
+ByeByeJob - notes for App Review
+Froggy Eye Ltd - v1.1.0 (build 5) - com.froggyeye.byebyejob - App Store ID 6757801661
+
+THIS IS AN UPDATE, AND TWO THINGS ABOUT IT ARE DELIBERATE
+1. The app was a paid download (£3.99 / $3.99) at version 1.0. From this version it is FREE, with one optional non-consumable in-app purchase. Version 1.0 sold ONE unit on the App Store (App Store Connect, Sales and Trends, lifetime, verified 2026-08-07) and ZERO on Google Play. That one customer keeps everything they paid for, automatically and without contacting us: three of the four Pro features - letter and email templates, offer comparison and the clause explainer - shipped unlocked in the paid 1.0, so on launch the app reads original_application_version out of the App Store receipt already on the device and permanently unlocks Pro if it is below build 5, the first free build. The check is on-device only, silent, runs once, is cached, and grants nothing at all if the receipt is missing or unreadable. Tapping Restore Purchase runs the same check again, so the entitlement is recoverable by hand if the silent path ever fails. Google Play sold no units and has no receipt equivalent, so the check does not run there.
+2. The store listing text, name, subtitle and keywords are replaced wholesale, and the primary category moves from Utilities to Finance. The old copy made claims the app does not support ("Know exactly what you're owed", "deadline reminders", "analyze settlement agreements"); the new copy is written to match what the build actually does. The name is unchanged in substance - "ByeByeJob" with a descriptive clause added, and it differs between the en-GB and en-US localizations because the two markets have different law and different vocabulary (see LOCALIZATIONS below).
+
+WHAT THE APP DOES
+It helps somebody who has just been told their job is at risk work out what they are owed and what to do next, in two legal regimes.
+- UK: statutory redundancy pay is a formula - half, one or one and a half weeks' pay per year of service by age, a statutory cap on a week's pay, twenty years of service countable. The app computes it, adds notice pay (worked, PILON or garden leave), accrued holiday and a pending bonus, then applies income tax, National Insurance and the tax-free threshold on termination payments.
+- US: there is NO federal statutory severance. The app says so on the offer screen rather than implying a floor exists. What it does instead is estimate federal income tax and FICA on an offer, and run the federal WARN Act tests including the one-third-of-site rule.
+Every statutory figure links out to the GOV.UK, ACAS, DOL or IRS page it came from, with the date it took effect. Figures are current to UK 2026/27 and US tax year 2026. Provenance is recorded per figure in assets/data/SOURCES.md in the source repo.
+
+NO ACCOUNT, NO DEMO CREDENTIALS NEEDED
+There is no sign-in, registration, profile or backend anywhere in the app. Every feature is reachable from a fresh install. demo_account_required is false because there is genuinely nothing to sign in to.
+
+THE IN-APP PURCHASE - WHERE IT IS AND WHAT IT GATES
+One non-consumable: com.froggyeye.byebyejob.pro, "ByeByeJob Pro", £4.99 GB / $4.99 US.
+To reach the paywall: More (bottom nav) > Legal & About > "ByeByeJob Pro". It is also reached from any locked feature, and from the Export PDF card under a calculation result.
+Pro unlocks exactly four things:
+- PDF export of a calculation
+- Letter and email templates (More > Templates)
+- Offer comparison (/offer-comparison)
+- The plain-English clause explainer (/document-explainer)
+THE CALCULATOR IS NOT GATED AND NEVER WILL BE. Both countries, the full tax breakdown, the eligibility check, the WARN Act check, the red-flag questions, the checklist, meeting prep, key dates and document storage are all free with no time limit and no usage cap. A unit test (test/pro_gate_test.dart) pins that the calculator is ungated.
+No locked screen is a dead end: each shows genuine output of the feature behind a fade, then routes to the paywall.
+RESTORE PURCHASE is on the paywall and at More > Legal & About, reachable on every launch whether or not Pro is owned, without first hitting a lock (3.1.1). The paywall footer carries the privacy policy link (5.1.1(i)) and states "one payment, no subscription".
+The displayed price comes from StoreKit's ProductDetails and nothing else - no figure is hardcoded. Before the product is approved the button reads "Unlock Pro" with no number, which is expected, not a bug.
+
+PERMISSIONS - NONE
+Info.plist declares no NS*UsageDescription keys because no permission-gated API is called. Nothing prompts the user for anything: no camera, photo library, location, contacts, microphone, notifications or tracking. Attaching a document uses UIDocumentPickerViewController via FileType.custom, which needs no permission. Camera and photo-library usage strings were present in version 1.0 as scaffold leftovers and have been removed - the app never called either API. ITSAppUsesNonExemptEncryption is false; the app uses no encryption beyond system HTTPS. No ATT prompt, and none should be added.
+
+PRIVACY
+App Privacy is answered "Data Not Collected". There is no analytics SDK, no crash reporter, no advertising SDK and no advertising identifier. Salary figures, dates, calculations, checklist progress, key dates and attached documents are written to the app's own container on the device and nothing uploads them. Every bundled plugin's PrivacyInfo.xcprivacy declares NSPrivacyCollectedDataTypes empty and NSPrivacyTracking false.
+The app is not offline-only and the listing does not claim it is: StoreKit is contacted for the price, the purchase and the restore, and url_launcher opens government source pages in Safari. Those are the only two network paths.
+
+CONTENT AND CLAIMS - THE PART MOST LIKELY TO BE QUERIED
+- This is a calculator, not financial or legal advice, and it says so on every results surface and inside the exported PDF. It is in Finance because that is where redundancy and severance calculators live; it offers no financial product, holds no money, connects to no bank and gives no recommendation on what to accept.
+- Froggy Eye Ltd has no government affiliation and the listing claims none. Government bodies are named in the description only as the source of a figure, and never in the app name, subtitle or keywords. The app links out to those pages so a user can verify a number.
+- Stated limitations, in the listing and in the app: UK income tax is rest-of-UK (Scottish bands are not modelled); Northern Ireland's own statutory limits are not modelled; US results are federal only, with state income tax entered by the user and state mini-WARN laws not modelled; the US figure is an estimated annual liability, not withholding, so it will not match a payslip.
+- The clause explainer matches text against a curated library of thirteen clause types and explains the ones it recognises. It is not a language model, it does not analyse a whole document, and nothing the user pastes leaves the device.
+- Key dates are a list the user keeps. NOTHING SCHEDULES A NOTIFICATION and no store copy promises one.
+- No user-generated content that is published or shared, no chat, no comments, no social features, no ads, no third-party sign-in.
+
+LOCALIZATIONS
+en-GB and en-US carry different names, subtitles, keywords and descriptions on purpose. "Redundancy" is the UK legal term and reads to Americans as duplication; "severance" and "layoff" are the US terms and there is no UK statutory equivalent of a severance package. The binary is identical; the user picks their country at first launch and can switch it at any time.
+
+HOW TO TEST IN TWO MINUTES
+1. Launch, choose United Kingdom at onboarding.
+2. Calculator: enter a start date about eleven years ago, an end date this month, a date of birth making the user about 47, and an annual salary. Tap Calculate. You get statutory redundancy pay, notice, holiday, the tax breakdown, gross and net, and an "Official Sources" block at the bottom with live GOV.UK and ACAS links and the guidance-not-advice line.
+3. Tap Export PDF under the result - this is a locked Pro feature and opens the paywall.
+4. More > Legal & About > ByeByeJob Pro - the paywall with the free-vs-Pro table, the "one payment, no subscription" note, Restore Purchase, and the privacy policy link.
+5. Switch to the US with the UK/US toggle in the top bar of Home or Calculator. The severance form appears, and the offer screen states plainly that the US has no statutory severance minimum.
+
+Contact: Froggy Eye Ltd - info@froggyeye.com - +44 7415 533188

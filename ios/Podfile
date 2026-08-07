@@ -1,0 +1,70 @@
+# Uncomment this line to define a global platform for your project
+# platform :ios, '13.0'
+
+# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure flutter pub get is executed first"
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Generated.xcconfig, then run flutter pub get"
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+# file_picker's podspec links a picker backend per media type, and every one it
+# links ships in the binary whether or not the app calls it. PICKER_MEDIA pulls
+# in DKImagePickerController, which drags DKPhotoGallery, SDWebImage and
+# SwiftyGif behind it. The only picker this app opens is the document picker —
+# `documents_screen.dart` calls pickFiles(type: FileType.custom) and nothing
+# else — so the other two backends are dead weight.
+#
+# READ THIS BEFORE TRUSTING THE TWO LINES BELOW. They only bite on the
+# CocoaPods path, and this project does not currently use it: Flutter 3.44
+# resolves iOS plugins through Swift Package Manager, so `pod install` installs
+# Flutter alone and file_picker arrives via
+# ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage. Its
+# Package.swift declares the DKImagePickerController dependency and defines
+# PICKER_MEDIA / PICKER_AUDIO / PICKER_DOCUMENT *unconditionally* — there is no
+# SPM equivalent of these flags, so under SPM the media and audio backends are
+# linked regardless of what this file says.
+#
+# They are kept because they are correct for the CocoaPods fallback and cost
+# nothing. They are NOT the reason Info.plist carries no
+# NSCameraUsageDescription / NSPhotoLibraryUsageDescription: that holds because
+# FileType.custom routes to UIDocumentPickerViewController and no call site
+# invokes a photo-library or camera API. Switching any call site to
+# FileType.image / .media / .audio needs the matching purpose string added back,
+# or the picker will crash on open.
+PICKER_MEDIA = false
+PICKER_AUDIO = false
+
+flutter_ios_podfile_setup
+
+target 'Runner' do
+  use_frameworks!
+
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+  end
+end

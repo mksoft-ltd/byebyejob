@@ -1,0 +1,17 @@
+ByeByeJob is now free to download. The whole calculator — both countries, and every check — is free, and it stays free.
+
+NEW
+• ByeByeJob Pro, an optional one-time unlock: PDF export of a calculation, the letter and email templates, offer comparison and the clause explainer. One payment, no subscription, and the calculator is never taken away.
+• PDF export itself is new in this release. It did not exist in version 1.0.
+
+STATUTORY FIGURES REFRESHED
+• UK 2026/27: the week's-pay cap and the maximum statutory redundancy payment, uprated from 6 April 2026, plus the current income tax and National Insurance thresholds.
+• US tax year 2026: federal brackets, standard deductions and the Social Security wage base.
+• Every figure now records the official page it came from and the date it took effect.
+
+FIXED
+• The US head-of-household tax table used the wrong bracket thresholds.
+• The WARN Act check did not apply the one-third-of-site rule correctly.
+• Key dates and attached documents were lost when the app was closed. They persist now.
+• The US result overstated total gross income by one standard deduction and disagreed with the bracket rows beneath it.
+• Both calculator forms could keep showing a stale result after an input changed — and an exported PDF could carry those superseded figures.

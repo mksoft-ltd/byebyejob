@@ -1,0 +1,51 @@
+You have been handed an offer and you cannot tell whether it clears the legal minimum. ByeByeJob works that minimum out, line by line, and shows you the rule behind every line.
+
+The calculator is free. It stays free.
+
+THE CALCULATOR — FREE
+Statutory redundancy pay, worked out the way the law does it: half a week, one week or a week and a half of pay for each year of service depending on your age in that year, the statutory cap on what counts as a week's pay, and the twenty-year limit on countable service. Enter an enhanced company scheme and you see both figures together.
+
+It carries on past the redundancy payment itself:
+• Notice pay — worked, paid in lieu (PILON) or garden leave
+• Accrued but untaken holiday
+• A pending bonus
+• Income tax and National Insurance on the taxable part, band by band
+• The tax-free threshold on termination payments, and what it does not shelter
+• Gross and net, side by side
+
+US mode is there too, and it is honest about being different: there is no federal statutory severance, so the app estimates what an offer is worth after federal income tax and FICA, from a weeks-per-year formula or a flat amount.
+
+THE CHECKS — FREE
+• Eligibility — whether you qualify for statutory redundancy pay, including the qualifying service period
+• Red flags — questions about how your process has actually been run, each with the reason it matters
+• A guided checklist across four stages: at risk, consultation, notice served, after you leave
+• Meeting preparation — what to ask, and what to write down while it is being said
+• Key dates, kept as a list in the app
+• Somewhere to keep the paperwork — attach the letters and the agreement and they sit in the app's own private storage on your phone
+
+WHERE THE NUMBERS COME FROM — FREE
+This is the part worth reading. Every statutory figure in the app links out to the GOV.UK, ACAS, DOL or IRS page it came from, and records the date it took effect. The figures are current to the UK 2026/27 tax year and US tax year 2026. You do not have to take our word for any of it — check it yourself, at the source.
+
+Not our numbers. The law's.
+
+BYEBYEJOB PRO — ONE PAYMENT
+• Export a calculation as a PDF you can keep, print or send on
+• Letter and email templates for the UK and the US — asking for the calculation, questioning selection, asking for more time, appealing a decision
+• Offer comparison — your employer's offer against the statutory minimum, item by item, with the difference on every line
+• The clause explainer — paste a passage from a settlement agreement and it matches the clauses in its library and explains them in plain English
+
+One payment, once. No subscription and nothing to cancel. The calculator is never taken away, and Restore Purchase is in the app whether or not you have bought anything.
+
+WHAT IT DOES NOT DO
+Worth knowing before you install, not after.
+• These are estimates for guidance. They are not legal or financial advice.
+• UK income tax uses the rest-of-UK bands. Scottish rates are not modelled.
+• Northern Ireland sets its own statutory limits and they are not modelled.
+• US results are federal only. State income tax is a rate you type in yourself, and state mini-WARN laws are not modelled, so a federal-only WARN answer can under-report.
+• The US tax figure is an estimated annual liability. Employers withhold severance at the flat supplemental rate, so it will not match a payslip.
+• The clause explainer matches a curated library of clauses. It is not a language model and it does not read a whole document.
+
+NO ADS. NO ACCOUNT. YOUR FIGURES STAY ON YOUR PHONE.
+No sign-up, no profile, no advertising and no tracking. Your salary, your dates and any paperwork you attach are held on the device. The one thing the app talks to is the store — to show the right price for the Pro unlock in your own currency, and to complete or restore a purchase. The privacy policy linked from this listing sets out the detail.
+
+Made by Froggy Eye Ltd. Useful apps. No ads. No dark patterns.

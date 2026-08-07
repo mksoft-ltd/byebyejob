@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The colour behind the launch screen and behind the Flutter UI until it draws.
+
+  It is AppColors.background (#F5F7FA) — the scaffold colour of the app's first
+  frame — in *both* light and dark device configurations. ByeByeJob's theme is
+  light only (see store_assets/BRAND.md), so pinning the launch window to the
+  same colour is what removes the flash: the stock templates use
+  `?android:colorBackground`, which resolves to white under Theme.Light and to
+  black under Theme.Black, so a dark-mode device flashed black and then loaded a
+  near-white app.
+
+  This lives in its own values file rather than in colors.xml because
+  flutter_launcher_icons owns colors.xml and rewrites it for
+  ic_launcher_background on every run. Android merges every XML file in a
+  values folder, so this one survives regeneration.
+
+  Only the default bucket defines it; values-night and the v31 buckets resolve
+  to it by fallback, which is the intent — one colour, every configuration.
+-->
+<resources>
+    <color name="launch_background">#F5F7FA</color>
+</resources>

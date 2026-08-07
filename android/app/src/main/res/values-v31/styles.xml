@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ ignores LaunchTheme's windowBackground drawable entirely and draws
+  the system SplashScreen instead: the adaptive launcher icon centred on
+  `windowSplashScreenBackground`, which defaults to `?android:colorBackground`.
+
+  Left alone, that default is near-white here and near-black in values-night —
+  so the same app would launch onto two different colours, and the dark one
+  would then be replaced by the app's near-white first frame. Pinning it to
+  @color/launch_background makes the splash plate identical in both
+  configurations and identical to the first frame the user then sees.
+
+  No windowSplashScreenAnimatedIcon is set on purpose: the adaptive icon is
+  already the mark on its own navy plate, so the system default is the art we
+  want. See store_assets/BRAND.md.
+-->
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_background</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/launch_background</item>
+    </style>
+</resources>

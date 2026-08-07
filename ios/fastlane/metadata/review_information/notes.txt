@@ -1,0 +1,32 @@
+ByeByeJob - notes for App Review
+Froggy Eye Ltd - v1.1.0 (build 5) - com.froggyeye.byebyejob - App Store ID 6757801661
+
+TWO DELIBERATE CHANGES IN THIS UPDATE
+1. PAID TO FREE. Version 1.0 was a paid download; this version is free with one optional non-consumable in-app purchase. Version 1.0 sold one unit on the App Store and none on Google Play; that customer keeps everything automatically, because on launch the app reads original_application_version from the on-device App Store receipt and permanently unlocks Pro when it predates build 5.
+2. THE LISTING IS REPLACED, not edited - name, subtitle, keywords, description, and the category moves from Utilities to Finance. The 1.0 copy claimed things the build does not do, e.g. "deadline reminders". en-GB and en-US differ on purpose: "redundancy" is the UK term and means duplication to Americans.
+
+WHAT IT DOES
+Works out what someone facing redundancy or a layoff is owed, in two legal regimes. UK: statutory redundancy pay from age, service and a capped week's pay, plus notice, holiday and tax. US: there is NO federal statutory severance and the app says so on the offer screen rather than imply a floor - it estimates federal tax and FICA and runs the federal WARN Act tests.
+
+THE IN-APP PURCHASE
+No sign-in, backend, user content, social feature or ad anywhere - no demo account needed.
+One non-consumable, com.froggyeye.byebyejob.pro ("ByeByeJob Pro"), unlocking exactly four things: PDF export, letter and email templates, offer comparison and the clause explainer. The paywall is at More > Legal & About, and from any locked feature.
+THE CALCULATOR IS NOT GATED - both countries, the tax breakdown, eligibility, the WARN Act check, red flags, the checklist, meeting prep, key dates and document storage are free, with no time limit or cap.
+RESTORE PURCHASE is on the paywall and at More > Legal & About on every launch, without first hitting a lock (3.1.1). The paywall footer carries the privacy policy link (5.1.1(i)) and states "one payment, no subscription". The price comes from StoreKit only, so until the product is approved the button reads "Unlock Pro".
+
+PERMISSIONS: NONE
+Info.plist declares no NS*UsageDescription keys because no permission-gated API is called: no camera, photos, location, contacts, microphone, notifications or tracking, and nothing prompts the user. Document attach uses the system picker. The camera and photo-library strings in 1.0 were scaffold leftovers, now removed. ITSAppUsesNonExemptEncryption is false. No ATT prompt.
+
+PRIVACY: DATA NOT COLLECTED
+No analytics, crash reporting or advertising SDK, and no advertising identifier. Salary figures, dates, calculations and attached documents stay in the app's own container. Every bundled plugin's privacy manifest declares no collected data. The app is not offline-only and does not claim to be: StoreKit (price, purchase, restore) and url_launcher opening government pages are the only network paths.
+
+POINTS MOST LIKELY TO BE QUERIED
+- A calculator, not financial or legal advice, and it says so on every results surface and in the exported PDF. It is in Finance because that is where these calculators live: no financial product, no money held, no bank connection.
+- Froggy Eye Ltd has no government affiliation and claims none; government bodies appear only as the source of a figure, never in an indexed field.
+- The clause explainer matches a curated library of thirteen clause types. It is not a language model, and nothing pasted leaves the device.
+- Key dates are a list the user keeps. NOTHING SCHEDULES A NOTIFICATION and no copy promises one.
+
+TEST IN TWO MINUTES
+Choose United Kingdom at launch, then in the Calculator enter eleven years of service, a date of birth giving age 47, and a salary. "Export PDF" under the result is locked and opens the paywall; the top-bar UK/US toggle switches to the severance form.
+
+Contact: Froggy Eye Ltd - info@froggyeye.com - +44 7415 533188

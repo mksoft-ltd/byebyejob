@@ -1,0 +1,116 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Release signing.
+#
+# This app is already live on Play under versionCode 4, so the upload key in
+# android/app/keystore/release.jks is the ONLY key that can ever ship an update
+# to it. Committing it to the public repo stage 7 pushes would hand anyone the
+# ability to sign an artifact Play accepts as this app. The bare patterns below
+# are the backstop for a key that gets generated somewhere unexpected.
+android/key.properties
+android/app/keystore/
+*.jks
+*.keystore
+key.properties
+
+# Apple credentials — fastlane and the ASC API key arrive at stage 7.
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.certSigningRequest
+**/fastlane/report.xml
+**/fastlane/Preview.html
+**/fastlane/test_output/
+**/fastlane/*.env
+.env
+.env.*
+
+# Android build/tooling state.
+#
+# local.properties holds absolute SDK and Flutter paths for this machine, and
+# the flutter.* build keys the tool rewrites on every build — it is generated,
+# not source, and it leaks the developer's directory layout into a public repo.
+/android/local.properties
+/android/captures/
+.gradle/
+**/android/**/GeneratedPluginRegistrant.java
+
+# iOS build/tooling state.
+#
+# ios/Flutter/Generated.xcconfig is generated per build and says so in its own
+# header. It is not just noise: it pins FLUTTER_TARGET and the base64 DART_DEFINES
+# of whichever run wrote it last, so committing it publishes local paths and can
+# hand the next person a build configured for the screenshot harness. Pods/ and
+# .symlinks/ are resolved artifacts, not source.
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/App.framework/
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/flutter_assets/
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Runner/GeneratedPluginRegistrant.*
+**/ios/**/xcuserdata/
+**/ios/**/DerivedData/
+**/ios/**/*.pbxuser
+**/ios/ServiceDefinitions.json
+
+# Desktop embedder ephemerals (the app ships mobile only, but the folders exist).
+**/macos/Flutter/ephemeral/
+**/macos/Pods/
+**/linux/flutter/ephemeral/
+**/windows/flutter/ephemeral/
+
+# Store screenshots: device captures in, framed store PNGs out. Both are
+# regenerated per release by store_assets/screenshots/render.sh and neither is
+# a source. The framing system itself (screens.js, screenshot.css/.js,
+# frame.html, render.sh) IS source and is committed, as is everything in
+# store_assets/branding/ — flutter_launcher_icons consumes those PNGs at build
+# time.
+store_assets/screenshots/raw/*/*.png
+store_assets/screenshots/out/

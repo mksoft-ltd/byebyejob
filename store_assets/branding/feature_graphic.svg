@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E3A5F" />
+      <stop offset="1" stop-color="#0D2137" />
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="500" fill="url(#plate)" />
+  <circle cx="880" cy="60" r="300" fill="#00897B" fill-opacity="0.10" />
+  <circle cx="90" cy="470" r="230" fill="#4DB6AC" fill-opacity="0.07" />
+  <g transform="translate(17.06,10.47) scale(0.4589)">
+  <defs>
+    <clipPath id="shield-g">
+      <path d="M 330.0,206.0 H 694.0 A 104.0,104.0 0 0 1 798.0,310.0 V 509.4 C 798.0,647.4 689.3,805.1 512.0,838.0 C 334.7,805.1 226.0,647.4 226.0,509.4 V 310.0 A 104.0,104.0 0 0 1 330.0,206.0 Z" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#shield-g)">
+    <path d="M -80,583.0 H 486.0 Q 512.0,583.0 512.0,557.0 V 519.0 Q 512.0,493.0 538.0,493.0 H 1104.0 V -80 H -80 Z" fill="#F5F7FA" />
+    <path d="M -80,597.0 H 486.0 Q 512.0,597.0 512.0,571.0 V 533.0 Q 512.0,507.0 538.0,507.0 H 1104.0 V 1104 H -80 Z" fill="#00897B" />
+  </g>
+  </g>
+  <text x="432" y="216" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="76" font-weight="700"
+        letter-spacing="-1.6" fill="#F5F7FA">ByeByeJob</text>
+  <text x="432" y="284" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="33" font-weight="600"
+        fill="#4DB6AC">Redundancy &amp; severance pay</text>
+  <text x="432" y="336" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="29" font-weight="500"
+        fill="#A8BDD4">Work out what you are owed</text>
+  <text x="432" y="384" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="26" font-weight="500"
+        fill="#A8BDD4" fill-opacity="0.85">UK and US · Free calculator · No ads</text>
+</svg>

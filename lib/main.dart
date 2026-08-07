@@ -37,11 +37,16 @@ void main() async {
   // index stores file names relative to it.
   final documentStore = await DocumentStore.open();
 
-  // One-time hygiene for anything `file_picker` left in the cache before
-  // attachments were copied into app storage — every settlement agreement
-  // uploaded by an earlier version is still sitting there. Not awaited: it is
-  // a best-effort sweep of a directory the OS may clear anyway.
-  unawaited(documentStore.clearPickerCacheAtLaunch());
+  // Hygiene for the directories a document picker owns: `file_picker`'s old
+  // Android cache directory, which still holds every settlement agreement
+  // uploaded by an earlier version, and the `-Inbox` directory iOS hands
+  // imported documents through. Not awaited: it is a best-effort sweep of
+  // directories the OS may clear anyway.
+  //
+  // It does not call any plugin's own "clear temporary files" — `file_picker`'s
+  // emptied the entire temporary directory on iOS, which is also where
+  // `PdfExportService` leaves an export waiting on the share sheet.
+  unawaited(documentStore.sweepPickerLeftovers());
 
   runApp(
     ProviderScope(

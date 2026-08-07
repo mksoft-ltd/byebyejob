@@ -1,5 +1,10 @@
-# Uncomment this line to define a global platform for your project
-# platform :ios, '13.0'
+# Keep this in step with IPHONEOS_DEPLOYMENT_TARGET in
+# Runner.xcodeproj/project.pbxproj (all three configurations). 15.0 because
+# Apple warns on every upload below it and makes it a hard rejection from
+# spring 2027. Nothing in the app needs a lower floor: the only version-gated
+# code is the grandfather receipt path, and that is a file read plus a DER
+# walk, available on every iOS this can run on.
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -25,32 +30,35 @@ end
 
 require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
 
-# file_picker's podspec links a picker backend per media type, and every one it
-# links ships in the binary whether or not the app calls it. PICKER_MEDIA pulls
-# in DKImagePickerController, which drags DKPhotoGallery, SDWebImage and
-# SwiftyGif behind it. The only picker this app opens is the document picker —
-# `documents_screen.dart` calls pickFiles(type: FileType.custom) and nothing
-# else — so the other two backends are dead weight.
+# WHY THERE ARE NO NSCameraUsageDescription / NSPhotoLibraryUsageDescription
+# KEYS IN Runner/Info.plist, AND HOW TO KEEP IT THAT WAY.
 #
-# READ THIS BEFORE TRUSTING THE TWO LINES BELOW. They only bite on the
-# CocoaPods path, and this project does not currently use it: Flutter 3.44
-# resolves iOS plugins through Swift Package Manager, so `pod install` installs
-# Flutter alone and file_picker arrives via
-# ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage. Its
-# Package.swift declares the DKImagePickerController dependency and defines
-# PICKER_MEDIA / PICKER_AUDIO / PICKER_DOCUMENT *unconditionally* — there is no
-# SPM equivalent of these flags, so under SPM the media and audio backends are
-# linked regardless of what this file says.
+# Apple scans the linked binary for API symbols, not the call graph. It does
+# not matter that no Dart code in this app touches a camera or a photo library:
+# if a *library* that references those APIs is linked in, the upload is
+# rejected with ITMS-90683 unless the purpose strings are declared. Builds 5
+# and 6 were both rejected exactly this way.
 #
-# They are kept because they are correct for the CocoaPods fallback and cost
-# nothing. They are NOT the reason Info.plist carries no
-# NSCameraUsageDescription / NSPhotoLibraryUsageDescription: that holds because
-# FileType.custom routes to UIDocumentPickerViewController and no call site
-# invokes a photo-library or camera API. Switching any call site to
-# FileType.image / .media / .audio needs the matching purpose string added back,
-# or the picker will crash on open.
-PICKER_MEDIA = false
-PICKER_AUDIO = false
+# The cause was `file_picker`. Under Swift Package Manager — which is what
+# Flutter 3.44 uses here, so `pod install` installs Flutter alone and the
+# plugins arrive through
+# ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage — its
+# Package.swift defines PICKER_MEDIA / PICKER_AUDIO / PICKER_DOCUMENT
+# unconditionally and depends on DKImagePickerController, which drags in
+# DKCamera, DKPhotoGallery, SDWebImage, SwiftyGif and TOCropViewController.
+# There is no SPM equivalent of the CocoaPods `PICKER_MEDIA = false` opt-out,
+# so the flags that used to sit here could not have worked and have been
+# removed rather than left looking load-bearing.
+#
+# It was replaced by `file_selector`, whose iOS implementation is a single
+# Swift file with no package dependencies that presents a
+# UIDocumentPickerViewController. The absence of the purpose strings is now a
+# fact about the binary and is verifiable:
+#
+#   nm -u <Runner.app>/Runner | grep -Ei 'UIImagePickerController|PHPhotoLibrary'
+#
+# must come back empty. Adding any image-, media- or camera-picking package
+# puts those symbols back and makes the purpose strings mandatory again.
 
 flutter_ios_podfile_setup
 

@@ -13,8 +13,8 @@ New in this release: a £4.99 non-consumable Pro unlock via native
 **Overall: Low**, after the fixes recorded below. Three of the six actionable
 findings were fixed during this audit; the three left open were Medium and none
 was a data-exposure path. **SEC-3 was fixed afterwards, in the stage-4 fix
-round of 2026-08-06** (see its resolution note), leaving SEC-5 and SEC-8 for
-stage 7.
+round of 2026-08-06**, and **SEC-5 in the stage-7 fix round of 2026-08-07**
+(see their resolution notes), leaving **SEC-8 and SEC-11** open.
 
 This is a local-first app and the audit confirmed that on evidence rather than
 on the spec's say-so: there is **no HTTP client anywhere in `lib/`**, no
@@ -43,7 +43,7 @@ Client-side-only entitlement validation is the documented house norm and is
 | SEC-2 | Medium | **Fixed** | Exported PDFs containing salary and tax figures accumulated in the temp directory forever |
 | SEC-3 | Medium | **Fixed** (stage-4 fix round) | `file_picker` leaves a permanent cache copy of every uploaded document; in-app "Delete" does not delete it |
 | SEC-4 | Medium | **Fixed** | Privacy policy had no in-app-purchase section at all, on the release that introduces billing |
-| SEC-5 | Medium | Open → 7 | iOS links six third-party Swift packages via `file_picker`, three pinned to mutable git branches |
+| SEC-5 | Medium | **Fixed** (stage-7 fix round) | iOS links six third-party Swift packages via `file_picker`, three pinned to mutable git branches |
 | SEC-6 | Medium | **Fixed** | `.gitignore` gaps ahead of stage 7's public repo push |
 | SEC-7 | Low | **Reset** | `Generated.xcconfig` was left pointing at the screenshot integration test with `SCREENSHOT_MODE=true` |
 | SEC-8 | Low | Open → 7 | Release build type has no R8/minify/shrink, deviating from the house signing pattern |
@@ -95,13 +95,24 @@ Apple can show are inconsistent with its own bundled declarations.
 rewritten to record what was there, why it went, and the one condition under
 which a purpose string must come back.
 
-**Condition attached to the fix.** `file_picker` links `DKImagePickerController`
-unconditionally under Swift Package Manager (see SEC-5), so the binary *contains*
-photo-library and camera code even though the app never reaches it. Removing the
-strings is correct while every call site uses `FileType.custom`. Changing any
-call site to `FileType.image` / `.media` **must** restore the matching string or
-the picker will crash on open. This is recorded in both `ios/Podfile` and the
-product spec so it cannot be rediscovered the hard way.
+**Condition attached to the fix — and it was not sufficient. ⚠** As originally
+written: `file_picker` links `DKImagePickerController` unconditionally under
+Swift Package Manager (see SEC-5), so the binary *contains* photo-library and
+camera code even though the app never reaches it; removing the strings is
+correct while every call site uses `FileType.custom`.
+
+**That reasoning was wrong, and it cost two upload attempts.** Apple's scan
+reads the linked binary, not the call graph, so what the call site passes is
+irrelevant to it. Builds 5 and 6 were both rejected with **ITMS-90683** for the
+absence of the very keys this finding removed. SEC-1 and SEC-5 were the same
+fact recorded as two findings, and the condition written here — "safe while the
+call sites use `FileType.custom`" — is the sentence that hid it.
+
+**Resolved properly in the stage-7 fix round (2026-08-07):** `file_picker` was
+replaced with `file_selector`, which links no photo or camera API at all, so
+the keys are absent because the symbols are absent. See the SEC-5 resolution
+note for the symbol-scan evidence. The rule that replaces the condition above:
+**never argue from call sites — scan the binary.**
 
 ---
 
@@ -283,7 +294,7 @@ that, rather than the "only when you buy" phrasing that was inaccurate on
 
 ---
 
-### SEC-5 — iOS pulls six third-party packages through `file_picker`, three from mutable branches · Medium · OPEN, stage 7 note
+### SEC-5 — iOS pulls six third-party packages through `file_picker`, three from mutable branches · Medium · **FIXED** (stage-7 fix round, 2026-08-07)
 
 **Affected component:** `pubspec.yaml` (`file_picker: ^8.1.6`, resolved 8.3.7);
 `ios/Flutter/ephemeral/Packages/.packages/file_picker-8.3.7/Package.swift`;
@@ -341,6 +352,69 @@ be cut. If Documents ships, a document-picker-only plugin removes all six
 packages and the SEC-1 condition with them. That is an architecture decision for
 stage 4a, and it is the single highest-leverage cleanup available on iOS.
 
+#### Resolution — FIXED (stage-7 fix round, 2026-08-07)
+
+The recommendation was taken. `file_picker` is removed from `pubspec.yaml` and
+replaced with **`file_selector`** (`^1.1.0`), whose iOS implementation
+(`file_selector_ios`) is a single Swift file with `dependencies: []` in its
+`Package.swift`, presenting a `UIDocumentPickerViewController` and nothing else.
+Android uses `Intent.ACTION_OPEN_DOCUMENT`.
+
+**All six packages are gone, and the iOS package graph now has no remote Swift
+Package dependency of any kind.** Every entry in the generated
+`FlutterGeneratedPluginSwiftPackage/Package.swift` is a local path, and **both
+`Package.resolved` files no longer exist** — Xcode removed them on the first
+resolve because there is nothing left to pin. The mutable-branch exposure is
+therefore not mitigated but *absent*: there is no upstream ref, on anyone's
+personal account, that a clean resolve can fetch.
+
+This retires the standing conditions this finding attached to releases. "Keep
+`Package.resolved` committed", "never run *Update to Latest Package Versions*",
+"diff the revisions if a resolve moves" — none of them have a subject any more.
+**If a future dependency reintroduces a `Package.resolved`, all three come back
+with it.**
+
+**Verified against the built artefact rather than the manifest.** Symbol scan of
+`Payload/Runner.app/Runner` from the build-7 App Store IPA:
+
+| Symbol | `strings` | `nm` |
+|---|---|---|
+| `UIImagePickerController` | 0 | 0 |
+| `PHPhotoLibrary` | 0 | 0 |
+| `PHAssetCollection` | 0 | 0 |
+| `DKImagePickerController` | 0 | 0 |
+| `DKCamera` | 0 | 0 |
+| `DKPhotoGallery` | 0 | 0 |
+| `SDWebImage` | 0 | 0 |
+| `SwiftyGif` | 0 | 0 |
+| `TOCropViewController` | 0 | 0 |
+| `AVCaptureDevice` | 0 | 0 |
+
+Compare the same scan on build 5, recorded in `PIPELINE.md`:
+`DKImagePickerController` 115, `SDWebImage` 90, `DKPhotoGallery` 87, `DKCamera`
+23, `UIImagePickerController` 6.
+
+A zero count only means something if the scan can find anything, so the control
+is stated too: `UIDocumentPickerViewController` and `FileSelectorPlugin` both
+appear **4** times in the same binary. The scan was also run across the entire
+`Payload/` tree, not just the main executable — 0 files contain any of the five
+names — and `otool -L` shows no photo, camera or asset framework linked.
+
+**This also closes the real-world consequence SEC-1 and SEC-5 jointly caused.**
+The two findings were recorded as independent and were the same fact: SEC-1
+removed the purpose strings on the grounds that no call site touches those APIs,
+which is true of the Dart code and irrelevant to Apple's scan of the linked
+binary. Uploads 5 and 6 were both rejected with **ITMS-90683**. The absence of
+`NSCameraUsageDescription` / `NSPhotoLibraryUsageDescription` in
+`ios/Runner/Info.plist` is now a property of the binary and is reproducible with
+the command recorded in `docs/PRODUCT_SPEC.md` § Permissions → iOS.
+
+One correction worth keeping from that episode: a purpose string does **not**
+affect the privacy nutrition label, which is about data *collection*. "Data Not
+Collected" was publishable either way. The defect SEC-1 correctly identified was
+the *wording* — "upload document images for analysis" described a server-side
+pipeline that does not exist.
+
 ---
 
 ### SEC-6 — `.gitignore` gaps ahead of the public repo push · Medium · FIXED
@@ -370,7 +444,10 @@ What was missing was everything around them:
 
 **Fix applied.** All of the above added, in commented blocks explaining why each
 matters rather than as a bare list. `Package.resolved` is deliberately **not**
-ignored — SEC-5 depends on it being committed.
+ignored — SEC-5 depended on it being committed. (Since the stage-7 fix round
+there is no `Package.resolved`: the iOS graph has no remote Swift Package left
+to pin. The `.gitignore` rule stays as written so that if one ever reappears it
+is tracked from the first build rather than after someone notices.)
 
 ---
 
@@ -584,7 +661,10 @@ pattern.
 pub.dev entries at current versions. `pdf 3.11.3`, `share_plus 10.1.4`,
 `hive_flutter 1.1.0`, `in_app_purchase 3.3.0` are all sane. Nothing unexpected,
 no abandoned or typosquat-looking package. The iOS-native side is the exception
-and is SEC-5.
+and is SEC-5. (Since the stage-7 fix round it is no longer an exception: the
+iOS graph has **no remote Swift Package dependency at all**. The Dart graph
+gained `file_selector`'s six first-party federated packages plus `http` and
+`web`, none of which compile into a mobile binary.)
 
 **Pod privacy manifests.** Every `PrivacyInfo.xcprivacy` in the transitive iOS
 graph — SDWebImage, DKImagePickerController, DKPhotoGallery, SwiftyGif — declares
@@ -675,7 +755,7 @@ Run after every fix in this audit:
 | `lib/main.dart` | SEC-2: un-awaited startup sweep |
 | `privacy_policy.md`, `assets/legal/privacy_policy.md` | SEC-4: added In-App Purchases section, corrected date, kept identical |
 | `.gitignore` | SEC-6: credentials, keystore backstops, generated iOS/Android state |
-| `ios/Podfile` | SEC-5: `PICKER_MEDIA`/`PICKER_AUDIO` off for the CocoaPods path, with a comment stating plainly that SPM ignores them |
+| `ios/Podfile` | SEC-5: `PICKER_MEDIA`/`PICKER_AUDIO` off for the CocoaPods path, with a comment stating plainly that SPM ignores them — **both flags deleted in the stage-7 fix round** along with `file_picker` itself, so nothing is left looking load-bearing that never was |
 
 Signing configuration was not modified.
 

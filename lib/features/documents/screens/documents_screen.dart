@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../../core/constants/app_colors.dart';
@@ -13,6 +13,41 @@ import '../../../providers/country_provider.dart';
 import '../../../services/document_store.dart';
 
 const _documentsKey = 'documents';
+
+/// What the document picker will offer, expressed once for all three of the
+/// filters the platforms actually read.
+///
+/// All three lists are required, not belt and braces: `file_selector_android`
+/// throws `ArgumentError` unless a group that does not allow everything sets
+/// `extensions` or `mimeTypes`, and `file_selector_ios` throws unless it sets
+/// `uniformTypeIdentifiers` — iOS ignores extensions entirely and filters a
+/// `UIDocumentPickerViewController` by UTI.
+///
+/// The image types here are document scans, and they cost nothing in
+/// permissions: this is a document picker on both platforms, so a JPEG arrives
+/// through `UIDocumentPickerViewController` / `ACTION_OPEN_DOCUMENT` rather
+/// than through a photo library. Nothing in this list makes an
+/// `NSPhotoLibraryUsageDescription` or `READ_MEDIA_IMAGES` necessary.
+const XTypeGroup _documentTypeGroup = XTypeGroup(
+  label: 'Documents',
+  extensions: <String>['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'txt'],
+  mimeTypes: <String>[
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'image/jpeg',
+    'image/png',
+    'text/plain',
+  ],
+  uniformTypeIdentifiers: <String>[
+    'com.adobe.pdf',
+    'com.microsoft.word.doc',
+    'org.openxmlformats.wordprocessingml.document',
+    'public.jpeg',
+    'public.png',
+    'public.plain-text',
+  ],
+);
 
 /// Resolved in `main()`, like the settings box, so the notifier can turn a
 /// stored file name into a path without waiting on a future.
@@ -127,7 +162,7 @@ class DocumentsNotifier extends StateNotifier<List<StoredDocument>> {
     }
     // Anything the picker left behind on an earlier version goes with it: a
     // user deleting a settlement agreement means all of it.
-    await _store.sweepPickerCache();
+    await _store.sweepPickerLeftovers();
   }
 
   void updateDocument(StoredDocument document) {
@@ -202,26 +237,43 @@ class DocumentsScreen extends ConsumerWidget {
 
   Future<void> _pickAndUploadDocument(
       BuildContext context, WidgetRef ref) async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'txt'],
-    );
+    final store = ref.read(documentStoreProvider);
 
-    if (result == null || result.files.isEmpty || !context.mounted) return;
+    final XFile? file;
+    try {
+      file = await openFile(acceptedTypeGroups: const [_documentTypeGroup]);
+    } catch (e) {
+      debugPrint('the document picker failed: $e');
+      if (context.mounted) _showAttachFailed(ScaffoldMessenger.of(context));
+      return;
+    }
+    if (file == null) return;
 
-    final file = result.files.first;
+    // What the picker returns is its own copy, not the user's file — Android
+    // copies into `<cache>/<uuid>/`, iOS into `<tmp>/<bundle-id>-Inbox/`. From
+    // here on, every path out of this method has to dispose of that copy, or
+    // it becomes the permanent cache copy of a settlement agreement that this
+    // screen was rebuilt to stop leaving behind.
     final sourcePath = file.path;
-    if (sourcePath == null || sourcePath.isEmpty) {
-      _showAttachFailed(ScaffoldMessenger.of(context));
+    if (sourcePath.isEmpty) {
+      if (context.mounted) _showAttachFailed(ScaffoldMessenger.of(context));
+      return;
+    }
+    if (!context.mounted) {
+      await store.discardPickerCopy(sourcePath);
       return;
     }
 
-    _showDocumentDialog(
+    final stored = await _showDocumentDialog(
       context,
       ref,
       sourcePath: sourcePath,
       originalName: file.name,
     );
+
+    // Cancelled, dismissed, or the copy into app storage failed. `import`
+    // deletes the picker's copy only when it has safely taken its own.
+    if (!stored) await store.discardPickerCopy(sourcePath);
   }
 
   static void _showAttachFailed(ScaffoldMessengerState messenger) {
@@ -234,17 +286,25 @@ class DocumentsScreen extends ConsumerWidget {
     );
   }
 
-  void _showDocumentDialog(
+  /// Collects the type, notes and date, then stores the file. Returns whether
+  /// the document really did land in app storage, which is what tells the
+  /// caller whether the picker's copy still has to be thrown away.
+  Future<bool> _showDocumentDialog(
     BuildContext context,
     WidgetRef ref, {
     required String sourcePath,
     required String originalName,
-  }) {
+  }) async {
     DocumentType selectedType = DocumentType.other;
     final notesController = TextEditingController();
     DateTime? eventDate;
 
-    showDialog(
+    // Read before the dialog is awaited; neither may be looked up across that
+    // gap, and the messenger is needed after it to report a failed copy.
+    final messenger = ScaffoldMessenger.of(context);
+    final documents = ref.read(documentsProvider.notifier);
+
+    final draft = await showDialog<_DocumentDraft>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
@@ -320,32 +380,35 @@ class DocumentsScreen extends ConsumerWidget {
               child: const Text(AppStrings.cancel),
             ),
             ElevatedButton(
-              onPressed: () async {
-                // Both are read before the dialog closes; the copy happens
-                // after it, and neither may be looked up across that gap.
-                final messenger = ScaffoldMessenger.of(context);
-                final documents = ref.read(documentsProvider.notifier);
-                final notes = notesController.text.isEmpty
-                    ? null
-                    : notesController.text;
-
-                Navigator.pop(context);
-
-                final stored = await documents.attach(
-                  sourcePath: sourcePath,
-                  originalName: originalName,
+              onPressed: () => Navigator.pop(
+                context,
+                _DocumentDraft(
                   type: selectedType,
-                  notes: notes,
+                  notes: notesController.text.isEmpty
+                      ? null
+                      : notesController.text,
                   eventDate: eventDate,
-                );
-                if (stored == null) _showAttachFailed(messenger);
-              },
+                ),
+              ),
               child: const Text(AppStrings.save),
             ),
           ],
         ),
       ),
-    ).whenComplete(notesController.dispose);
+    );
+
+    notesController.dispose();
+    if (draft == null) return false;
+
+    final stored = await documents.attach(
+      sourcePath: sourcePath,
+      originalName: originalName,
+      type: draft.type,
+      notes: draft.notes,
+      eventDate: draft.eventDate,
+    );
+    if (stored == null) _showAttachFailed(messenger);
+    return stored != null;
   }
 
   void _showTimeline(BuildContext context, List<StoredDocument> documents) {
@@ -412,6 +475,21 @@ class DocumentsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// What the Add Document dialog collects, carried back through
+/// `Navigator.pop` so the copy into app storage happens after the dialog is
+/// gone rather than inside a button callback that outlives its own context.
+class _DocumentDraft {
+  const _DocumentDraft({
+    required this.type,
+    required this.notes,
+    required this.eventDate,
+  });
+
+  final DocumentType type;
+  final String? notes;
+  final DateTime? eventDate;
 }
 
 class _EmptyState extends StatelessWidget {

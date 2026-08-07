@@ -1232,7 +1232,7 @@ against a tool's exit code.
 | H-2 | The raw `.md` URL Apple had on file served the January 2025 policy | **CLOSED, both halves** — the Pages HTML is now the filed URL on the editable appInfo in **both** locales, and the raw `.md` URL was overwritten by the push, so it now serves the *same current policy* rather than a contradiction. Either link a reviewer follows is right |
 | H-3 | All 18 frames were CAPTURE MISSING placeholders | **CLOSED** — six shots captured on an Android emulator **and** a 6.9" iPhone simulator, **6 unique md5s per platform**, every frame opened as an image before upload |
 | H-4 | Lead headline asserted a legal entitlement and was false on en-US | **CLOSED** — now "Every figure, line by line". M-6's "Know what to do next" went with it ("The steps, in order"), and M-4 is handled by ordering en-US so `05_us` leads |
-| H-5 | ToS predated the purchase | Closed in the 6-fix2 rebuild and present in the built IPA. **Not yet on Apple** — see the ITMS-90683 blocker below; it is on Play in versionCode 5 |
+| H-5 | ToS predated the purchase | **CLOSED on both stores** — on Play in versionCode 5 and on Apple in build 7, which is submitted |
 | H-6 | iPad decision | **Recorded in `screens.js`**, device family confirmed `[1,2]` **in the shipped Info.plist**. See the amendment below |
 | H-7 | fastlane upload directories absent | **CLOSED** — created and populated by the new `store_assets/sync_fastlane.sh`, which asserts pixel dimensions and refuses to stage anything off-size |
 
@@ -1261,6 +1261,22 @@ Worth stating plainly for the next audit: this listing's screenshots were never
 checked by *opening them*, only by counting them, and counting is what let two
 fabricated images survive an audit that condemned the identical wording
 elsewhere in the same listing.
+
+### RESOLVED — both stores submitted, 2026-08-07
+
+Apple version **1.1.0 build 7** and IAP `com.froggyeye.byebyejob.pro` are both
+**`WAITING_FOR_REVIEW`**; Play **versionCode 5** is in review. The blocker below
+was closed by replacing `file_picker` with `file_selector` — which also closed
+**SEC-5** — and the shipped binary now contains **zero** references to every
+symbol and library named below. Build 7 processed in three minutes.
+
+One further mechanic this audit should record for next time, because it is a
+Guideline 2.1 exposure and not a formality: **a first non-consumable IAP has to
+be added to the review submission from its own page ("Add for Review" → the
+*existing* draft), and there is no API for it** — `reviewSubmissionItems` has no
+`inAppPurchaseV2` relationship. The draft that `asc_submit.rb` creates holds the
+app version only. Submitting it as-is ships a paywall the reviewer cannot
+exercise, which is exactly the failure C-2 was raised for.
 
 ### A new blocker this audit did not have, and could not have had
 

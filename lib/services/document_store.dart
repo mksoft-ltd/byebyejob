@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -10,12 +9,13 @@ import 'package:path_provider/path_provider.dart';
 /// Two things this exists to fix, both of which left the user's mental model
 /// wrong about their own files.
 ///
-/// * `file_picker` never hands back the file the user chose. On Android it
-///   copies it out of the content provider into `cache/file_picker/` and
-///   returns *that* path; on iOS it copies into the temporary directory. The
-///   copy belongs to the app and nothing was deleting it, so a settlement
-///   agreement stayed in the cache directory permanently — including after the
-///   user pressed Delete, which removed only the list entry.
+/// * The picker never hands back the file the user chose. `file_selector`
+///   copies it into a directory the app owns and returns *that* path — on
+///   Android `<cache>/<uuid>/<name>`, on iOS `<tmp>/<bundle-id>-Inbox/<name>`
+///   via `UIDocumentPickerViewController`'s import mode. The copy belongs to
+///   the app and nothing was deleting it, so a settlement agreement stayed on
+///   disk permanently — including after the user pressed Delete, which removed
+///   only the list entry.
 /// * A cache directory is also not somewhere to *keep* a file. The OS reclaims
 ///   it whenever it likes, so an index pointing into it dangles.
 ///
@@ -32,9 +32,7 @@ class DocumentStore {
   DocumentStore({
     required this.directory,
     required this.temporaryDirectory,
-    Future<void> Function()? platformClearPickerCache,
-  }) : _platformClearPickerCache =
-            platformClearPickerCache ?? _clearPickerCacheViaPlugin;
+  });
 
   /// App-private subdirectory holding the attached files.
   ///
@@ -47,16 +45,29 @@ class DocumentStore {
   final Directory directory;
 
   /// Where the picker leaves its copies. `getTemporaryDirectory()` on device.
+  ///
+  /// Both mobile implementations land inside this directory, which is what
+  /// makes [_deletePickerCopy]'s containment check a safe test for "this is a
+  /// copy the app owns" — see [_deletePickerCopy] for the desktop case it
+  /// exists to refuse.
   final Directory temporaryDirectory;
-
-  final Future<void> Function() _platformClearPickerCache;
 
   static const String _subdirectory = 'documents';
 
-  /// The subdirectory `file_picker` creates under the cache directory on
-  /// Android. iOS drops its copies straight into the temporary directory root,
-  /// which is why the launch sweep also asks the plugin to clear.
-  static const String _pickerCacheDirectory = 'file_picker';
+  /// Directories the picker leaves behind that can be swept by name.
+  ///
+  /// `file_picker` is the plugin this app used up to and including the build
+  /// Play is serving; on Android it copied into `<cache>/file_picker/` and on
+  /// iOS straight into the temporary directory root. Its Android directory is
+  /// still swept so an upgrading user's old copies go, which is the half that
+  /// can be cleaned by name.
+  ///
+  /// `<bundle-id>-Inbox` is where `UIDocumentPickerViewController`'s import
+  /// mode puts the copy on iOS. It is one fixed directory per app rather than
+  /// a fresh one per pick, so leftovers accumulate inside it rather than
+  /// multiplying directories.
+  static const String _legacyPickerCacheDirectory = 'file_picker';
+  static const String _iosDocumentPickerInboxSuffix = '-Inbox';
 
   /// Resolves the real directories and makes sure the storage one exists.
   ///
@@ -82,8 +93,7 @@ class DocumentStore {
   bool exists(String storedFileName) =>
       storedFileName.isNotEmpty && File(pathFor(storedFileName)).existsSync();
 
-  /// Copies the picked file into [directory] and deletes the picker's cache
-  /// copy.
+  /// Copies the picked file into [directory] and deletes the picker's copy.
   ///
   /// Returns the stored file name, or `null` if the copy failed — in which
   /// case nothing is indexed, so the list never claims to hold a file that is
@@ -114,6 +124,19 @@ class DocumentStore {
     return storedFileName;
   }
 
+  /// Deletes a picker copy the user decided not to keep.
+  ///
+  /// The gap this closes: picking a file opens a dialog asking for a type and
+  /// notes, and cancelling that dialog used to leave the copy sitting in the
+  /// cache with nothing in the app aware of it. Cleaning up at the point the
+  /// path goes out of scope beats sweeping for it later, because the picker's
+  /// Android directory is named from a hash of the source URI and cannot be
+  /// recognised by name afterwards.
+  Future<void> discardPickerCopy(String sourcePath) async {
+    if (sourcePath.isEmpty) return;
+    await _deletePickerCopy(File(sourcePath));
+  }
+
   /// Removes a stored document from disk. Best-effort: a file that will not
   /// delete must not stop the entry leaving the list.
   Future<void> delete(String storedFileName) async {
@@ -126,59 +149,76 @@ class DocumentStore {
     }
   }
 
-  /// Deletes `file_picker`'s own cache subdirectory if it left one.
+  /// Deletes the directories the picker owns inside the temporary directory.
   ///
-  /// Safe to call at any time — it names one directory that belongs to the
-  /// picker and touches nothing else in the temporary directory, in particular
-  /// not a PDF that `PdfExportService` has just handed to the share sheet.
-  Future<void> sweepPickerCache() async {
+  /// Safe to call at any time, and deliberately narrow. It names directories
+  /// that belong to a picker and **never touches a file sitting in the
+  /// temporary directory root**, which is where `PdfExportService` writes an
+  /// exported calculation before handing it to the share sheet. The previous
+  /// version of this app called `file_picker`'s own `clearTemporaryFiles()` at
+  /// launch, which on iOS empties the whole temporary directory — that is
+  /// exactly the blast radius this avoids, and it is why the sweep is also
+  /// safe to run from the delete path.
+  Future<void> sweepPickerLeftovers() async {
     try {
-      final dir = Directory(
-        '${temporaryDirectory.path}${Platform.pathSeparator}'
-        '$_pickerCacheDirectory',
-      );
-      if (dir.existsSync()) await dir.delete(recursive: true);
+      if (!temporaryDirectory.existsSync()) return;
+      for (final entity in temporaryDirectory.listSync(followLinks: false)) {
+        if (entity is! Directory) continue;
+        final name = entity.uri.pathSegments
+            .lastWhere((segment) => segment.isNotEmpty, orElse: () => '');
+        final isPickerDirectory = name == _legacyPickerCacheDirectory ||
+            name.endsWith(_iosDocumentPickerInboxSuffix);
+        if (!isPickerDirectory) continue;
+        try {
+          await entity.delete(recursive: true);
+        } catch (e) {
+          debugPrint('could not sweep $name: $e');
+        }
+      }
     } catch (e) {
-      debugPrint('could not sweep the picker cache: $e');
+      debugPrint('could not sweep the picker leftovers: $e');
     }
-  }
-
-  /// One-time hygiene at launch: clears anything the picker left behind before
-  /// documents were copied into app storage.
-  ///
-  /// This is the only place the plugin's own `clearTemporaryFiles()` is called.
-  /// On Android it deletes exactly `cache/file_picker/`, but **on iOS it
-  /// empties the whole temporary directory** — which is where
-  /// `PdfExportService` writes the exported calculation before handing it to
-  /// the share sheet. At launch nothing is mid-share, so the blast radius is
-  /// the leftovers we want gone; anywhere else in the app it could truncate a
-  /// file the user is in the middle of sending.
-  Future<void> clearPickerCacheAtLaunch() async {
-    try {
-      await _platformClearPickerCache();
-    } catch (e) {
-      // Unimplemented off Android/iOS, and not worth taking launch down for.
-      debugPrint('could not clear the picker cache: $e');
-    }
-    await sweepPickerCache();
-  }
-
-  static Future<void> _clearPickerCacheViaPlugin() async {
-    await FilePicker.platform.clearTemporaryFiles();
   }
 
   /// Deletes the picker's copy, but only when it really is the picker's.
   ///
-  /// On desktop `file_picker` returns the path of the user's actual file
+  /// On desktop `file_selector` returns the path of the user's actual file
   /// rather than a copy, so deleting whatever path came back would destroy the
   /// original. The check is that it sits inside the temporary directory, which
-  /// is true of the Android and iOS copies and of nothing the user owns.
+  /// is true of the Android copy (`<cache>/<uuid>/<name>`) and the iOS one
+  /// (`<tmp>/<bundle-id>-Inbox/<name>`) and of nothing the user owns.
   Future<void> _deletePickerCopy(File source) async {
     try {
       if (!_isInside(source.path, temporaryDirectory.path)) return;
-      await source.delete();
+      if (source.existsSync()) await source.delete();
     } catch (e) {
       debugPrint('could not delete the picker cache copy: $e');
+      return;
+    }
+    await _pruneEmptyPickerDirectories(source.parent);
+  }
+
+  /// Removes the directory the picker made for that one file, and its parents,
+  /// while they are empty.
+  ///
+  /// Android gives every pick its own `<cache>/<uuid>/` directory, so deleting
+  /// the file alone would leave an empty directory behind per attachment.
+  /// Only ever removes an **empty** directory strictly inside the temporary
+  /// directory, so it cannot reach the temporary directory itself, an export
+  /// waiting on the share sheet, or anything in app storage.
+  Future<void> _pruneEmptyPickerDirectories(Directory start) async {
+    var dir = start;
+    while (_isInside(dir.path, temporaryDirectory.path)) {
+      try {
+        if (!dir.existsSync()) return;
+        if (dir.listSync(followLinks: false).isNotEmpty) return;
+        final parent = dir.parent;
+        await dir.delete();
+        dir = parent;
+      } catch (e) {
+        debugPrint('could not prune the picker directory: $e');
+        return;
+      }
     }
   }
 

@@ -18,7 +18,7 @@ import 'support/memory_box.dart';
 /// The tab holds contracts, redundancy letters and settlement agreements — by
 /// some distance the most sensitive thing this app touches. Before this, the
 /// list was `super([])` under a comment saying Hive would be used "in
-/// production", while `file_picker`'s copy of every attached file stayed in the
+/// production", while the picker's copy of every attached file stayed in the
 /// cache directory permanently. Both halves made the user wrong about their own
 /// files: "I saved it" lost the list, and "I deleted it" deleted nothing.
 ///
@@ -30,7 +30,6 @@ void main() {
   late Directory storageDir;
   late Directory pickerTempDir;
   late Box<String> box;
-  late int platformClearCalls;
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('byebyejob_documents');
@@ -43,7 +42,6 @@ void main() {
     pickerTempDir = await Directory('${tempDir.path}/tmp').create(
       recursive: true,
     );
-    platformClearCalls = 0;
   });
 
   tearDown(() async {
@@ -55,17 +53,35 @@ void main() {
   DocumentStore store() => DocumentStore(
         directory: storageDir,
         temporaryDirectory: pickerTempDir,
-        platformClearPickerCache: () async => platformClearCalls++,
       );
 
   /// A fresh notifier over the same box and the same directories: what happens
   /// when the app is killed and reopened.
   DocumentsNotifier restart() => DocumentsNotifier(box, store());
 
-  /// A file where `file_picker` would have left it. On Android the picker
-  /// copies the chosen file into `cache/file_picker/<millis>/<name>` and hands
-  /// back that path; the original is never reachable.
+  /// A file where `file_selector` leaves it on Android: it copies the chosen
+  /// file into `<cache>/<uuid>/<name>` — one directory per pick — and hands
+  /// back that path. The user's own file is never reachable.
   File pickerCopy(String name, {String contents = 'settlement terms'}) {
+    final dir = Directory(
+      '${pickerTempDir.path}/9f1c6b2e-4d3a-4f77-9a10-000000000001',
+    )..createSync(recursive: true);
+    return File('${dir.path}/$name')..writeAsStringSync(contents);
+  }
+
+  /// A file where iOS leaves it: `UIDocumentPickerViewController`'s import mode
+  /// copies into `<tmp>/<bundle-id>-Inbox/<name>`, one fixed directory per app
+  /// rather than one per pick.
+  File inboxCopy(String name, {String contents = 'settlement terms'}) {
+    final dir = Directory('${pickerTempDir.path}/com.froggyeye.byebyejob-Inbox')
+      ..createSync(recursive: true);
+    return File('${dir.path}/$name')..writeAsStringSync(contents);
+  }
+
+  /// A file where an older version of this app left it: `file_picker` copied
+  /// into `<cache>/file_picker/` on Android. Play is still serving a build that
+  /// does this, so an upgrading user has these on disk.
+  File legacyPickerCopy(String name, {String contents = 'settlement terms'}) {
     final dir = Directory('${pickerTempDir.path}/file_picker/1730000000000')
       ..createSync(recursive: true);
     return File('${dir.path}/$name')..writeAsStringSync(contents);
@@ -187,10 +203,59 @@ void main() {
       expect(userOwned.readAsStringSync(), 'the only copy');
     });
 
-    test('the launch sweep clears the picker cache directory', () async {
-      final leftover = pickerCopy('from-an-older-version.pdf');
+    test('the per-pick directory does not pile up behind the file', () async {
+      // Android gives every pick its own `<cache>/<uuid>/` directory. Deleting
+      // only the file inside it would leave one empty directory per attachment.
+      final source = pickerCopy('settlement.pdf');
+      final pickDirectory = source.parent;
 
-      await store().clearPickerCacheAtLaunch();
+      await attach(restart(), source);
+
+      expect(pickDirectory.existsSync(), isFalse);
+      expect(pickerTempDir.existsSync(), isTrue,
+          reason: 'the prune stops at the temporary directory itself');
+    });
+
+    test('a directory still holding something is left standing', () async {
+      final source = pickerCopy('settlement.pdf');
+      final sibling = File('${source.parent.path}/other.pdf')
+        ..writeAsStringSync('someone else');
+
+      await attach(restart(), source);
+
+      expect(source.parent.existsSync(), isTrue);
+      expect(sibling.existsSync(), isTrue);
+    });
+
+    test('cancelling the Add Document dialog throws the copy away', () async {
+      // Picking a file opens a dialog asking for a type and notes. Cancelling
+      // it used to leave the copy in the cache with nothing aware of it.
+      final abandoned = pickerCopy('settlement.pdf');
+
+      await store().discardPickerCopy(abandoned.path);
+
+      expect(abandoned.existsSync(), isFalse);
+      expect(abandoned.parent.existsSync(), isFalse);
+    });
+
+    test('discarding leaves a file outside the temporary directory alone',
+        () async {
+      // The desktop case again: there the picker hands back the user's own
+      // file, and a cancelled dialog must not delete it.
+      final userOwned = File('${tempDir.path}/their-own-contract.pdf')
+        ..writeAsStringSync('the only copy');
+
+      await store().discardPickerCopy(userOwned.path);
+
+      expect(userOwned.existsSync(), isTrue);
+    });
+  });
+
+  group('the launch sweep', () {
+    test('clears the cache directory an older version left behind', () async {
+      final leftover = legacyPickerCopy('from-an-older-version.pdf');
+
+      await store().sweepPickerLeftovers();
 
       expect(leftover.existsSync(), isFalse);
       expect(
@@ -199,27 +264,40 @@ void main() {
       );
     });
 
-    test('the launch sweep also asks the plugin to clear', () async {
-      // The directory sweep only knows about Android's `cache/file_picker/`.
-      // iOS drops its copies straight into the temporary directory root, and
-      // only the plugin can clear those.
-      await store().clearPickerCacheAtLaunch();
+    test('clears the iOS document-picker inbox', () async {
+      final leftover = inboxCopy('abandoned-mid-pick.pdf');
 
-      expect(platformClearCalls, 1);
+      await store().sweepPickerLeftovers();
+
+      expect(leftover.existsSync(), isFalse);
     });
 
-    test('a plugin that throws does not take the launch down', () async {
-      final failing = DocumentStore(
-        directory: storageDir,
-        temporaryDirectory: pickerTempDir,
-        platformClearPickerCache: () async =>
-            throw UnimplementedError('not on this platform'),
-      );
-      final leftover = pickerCopy('leftover.pdf');
+    test('does not touch an export waiting on the share sheet', () async {
+      // This is the whole reason the sweep names directories instead of
+      // calling a plugin's own "clear temporary files": `file_picker`'s
+      // emptied the entire temporary directory on iOS, and `PdfExportService`
+      // writes the exported calculation into the root of it before handing the
+      // path to the share sheet. The old call could truncate a file the user
+      // was in the middle of sending.
+      final export = File('${pickerTempDir.path}/byebyejob_export_2026.pdf')
+        ..writeAsStringSync('%PDF-1.4');
+      final unrelated = Directory('${pickerTempDir.path}/some_other_plugin')
+        ..createSync();
 
-      await expectLater(failing.clearPickerCacheAtLaunch(), completes);
-      expect(leftover.existsSync(), isFalse,
-          reason: 'the directory sweep still has to run');
+      await store().sweepPickerLeftovers();
+
+      expect(export.existsSync(), isTrue);
+      expect(export.readAsStringSync(), '%PDF-1.4');
+      expect(unrelated.existsSync(), isTrue);
+    });
+
+    test('a temporary directory that is not there is not a crash', () async {
+      final missing = DocumentStore(
+        directory: storageDir,
+        temporaryDirectory: Directory('${tempDir.path}/never-created'),
+      );
+
+      await expectLater(missing.sweepPickerLeftovers(), completes);
     });
   });
 
@@ -262,7 +340,7 @@ void main() {
       final notifier = restart();
       final stored = await attach(notifier, pickerCopy('settlement.pdf'));
       // A copy from before this fix, which nothing has ever cleaned up.
-      final remnant = pickerCopy('from-an-older-version.pdf');
+      final remnant = legacyPickerCopy('from-an-older-version.pdf');
 
       await notifier.removeDocument(stored!.id);
 
@@ -359,7 +437,6 @@ void main() {
         DocumentStore(
           directory: newContainer,
           temporaryDirectory: pickerTempDir,
-          platformClearPickerCache: () async => platformClearCalls++,
         ),
       );
 

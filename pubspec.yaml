@@ -39,8 +39,25 @@ dependencies:
   # GrandfatherService reads the App Store receipt through SKReceiptManager.
   in_app_purchase_storekit: ^0.4.11
 
-  # File handling
-  file_picker: ^8.1.6
+  # File handling.
+  #
+  # `file_selector`, not `file_picker`. The only picker this app opens is the
+  # document picker, and `file_picker` cannot be reduced to that: under Swift
+  # Package Manager its Package.swift defines PICKER_MEDIA / PICKER_AUDIO /
+  # PICKER_DOCUMENT unconditionally and pulls DKImagePickerController, DKCamera,
+  # DKPhotoGallery, SDWebImage, SwiftyGif and TOCropViewController into the
+  # binary — three of them from mutable git branches on a personal account
+  # (SEC-5). Apple scans the linked binary rather than the call graph, so builds
+  # 5 and 6 were both rejected with ITMS-90683 for not declaring camera and
+  # photo-library purpose strings the app has no use for.
+  #
+  # `file_selector_ios` is one Swift file with no package dependencies that
+  # presents a UIDocumentPickerViewController; `file_selector_android` uses
+  # Intent.ACTION_OPEN_DOCUMENT. Neither links a photo or camera API, so
+  # ios/Runner/Info.plist correctly carries no NS*UsageDescription key. Keep it
+  # that way: adding an image- or media-picking package puts those symbols back
+  # in the binary and the purpose strings become mandatory again.
+  file_selector: ^1.1.0
   path_provider: ^2.1.5
 
   # Formatting

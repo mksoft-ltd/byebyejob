@@ -13,7 +13,7 @@ require_relative "asc"
 
 APP_ID = "6757801661"
 VERSION = "1.1.0"
-BUILD_VERSION = "5"
+BUILD_VERSION = "7"
 DRY_RUN = !ENV["DRY_RUN"].to_s.empty?
 
 def h1(text) = puts("\n== #{text} ==")
@@ -79,15 +79,30 @@ code, body = ASC.get("/v1/reviewSubmissions/#{SUBMISSION_ID}/items?limit=20")
 items = code == 200 ? (body["data"] || []) : []
 puts "  existing items: #{items.size}"
 
-code, res = ASC.post("/v1/reviewSubmissionItems", {
+# A version that is already in a submission reads READY_FOR_REVIEW;
+# PREPARE_FOR_SUBMISSION means it is not in one yet. Use that rather than trying
+# to read the item's `appStoreVersion` relationship — `?include=appStoreVersion`
+# answers 400 on this endpoint, and adding a version twice fails with
+# ENTITY_ERROR.RELATIONSHIP.INVALID.NOT_ALLOWED rather than anything naming
+# DUPLICATE, which is indistinguishable from a real blocker at the error level.
+version_state = version.dig("attributes", "appStoreState") ||
+                version.dig("attributes", "appVersionState")
+already_added = items.any? && version_state == "READY_FOR_REVIEW"
+
+if already_added
+  puts "  version is already in this submission (state #{version_state}) — not re-adding"
+  code, res = [200, nil]
+else
+  code, res = ASC.post("/v1/reviewSubmissionItems", {
   data: {
     type: "reviewSubmissionItems",
     relationships: {
       reviewSubmission: { data: { type: "reviewSubmissions", id: SUBMISSION_ID } },
       appStoreVersion: { data: { type: "appStoreVersions", id: VERSION_ID } }
+      }
     }
-  }
-})
+  })
+end
 
 if [200, 201].include?(code)
   puts "  version added to the submission"

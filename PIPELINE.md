@@ -21,12 +21,13 @@ Founder decisions (adopted 2026-08-05, do not re-ask):
 | 2 | design | ui-designer | **DONE** — see stage-2 notes below. Icon **replaced** (the live Play icon was a 7-object toolbox/coins render, off-palette, illegible at 48px, named after the old repo) and wired into both platforms incl. adaptive + Android-13 monochrome; in-app navy/teal palette **kept** but **six tokens failed WCAG AA and were corrected**. Launch screens pinned to `#F5F7FA` in light *and* dark on both platforms. `store_assets/` built: BRAND.md, screenshot_specs.md, branding generator, 18 rendered frames with CAPTURE MISSING placeholders. | 2026-08-06 |
 | 3 | test | mobile-qa-architect | **DONE** — `flutter analyze` **0 issues**, `flutter test` **249 passing** (was 61). Suite is now real across both calculation engines, the WARN Act 33% rule, the purchase/entitlement stack against a mocked `in_app_purchase`, PDF export, the paywall and the gated routes. **Fixed a live data-loss defect: reminders were never persisted** — every deadline the user typed was lost on restart. Two findings handed on: non-Latin-1 characters are silently dropped from the paid PDF (guard test added, stage 4a to decide on a Unicode font), and **iOS simulator screenshot capture returns the launch screen** — stage 7 should capture on Android. Two of stage 2's screenshot specs ask for elements 1,200px apart on an 852px screen and cannot both be framed. See stage-3 notes below and `docs/TEST_PLAN.md`. | 2026-08-06 |
 | 4a | code-review | mobile-code-reviewer → flutter-architect | **PASS after the stage-4 fix round** (CR-5 + SEC-3 closed, see the stage-4-fix note below; gate `flutter analyze` **0 issues** · `flutter test` **294 passing**). Original review verdict was **FAIL — one Major open**; gate after that round's fixes: `flutter analyze` **0 issues** · `flutter test` **261 passing** (was 249). 0 Critical, 5 Major (4 fixed), 8 Minor (3 fixed). **Fixed: (CR-1) `entitlementProvider` is lazy and nothing on the launch path read it, so a PENDING purchase that cleared while the app was shut was never acknowledged on a launch that skipped the Pro screens — Play auto-refunds an unacknowledged purchase after 3 days.** (CR-2) `PurchaseOutcome.pending` had an empty case: the paywall showed an endless spinner with buy *and* restore disabled and no text explaining why. (CR-3) Both calculator forms kept rendering a stale result after an input changed — and `ExportResultButton` held that same superseded object, so **the paid PDF exported figures the user's own screen had already contradicted**. (CR-4) The US tax card showed "Total gross income" overstated by one standard deduction and a "Taxable income" that was really gross, disagreeing with the bracket rows directly beneath it. **CR-5 was open for flutter-architect and is now fixed (see the stage-4-fix note): the Documents tab was in-memory only** (same defect stage 3 fixed for reminders, one directory across); not fixed here because the durable half means copying user files into app storage, which is 4b's live audit surface. `docs/PRODUCT_SPEC.md:122-124` is wrong about both documents *and* reminders and must be corrected with it. **PDF decision made: no Unicode font** — added `PdfExportService.toLatin1` transliteration backstop instead, guard test kept and retargeted. **`05_us` unblocked**: `USCalculatorForm` now self-seeds like the UK form. Full detail in `docs/audits/code-review.md`. | 2026-08-06 |
-| 4b | security | mobile-security-auditor | **DONE — `Verdict: PASS`**, see `docs/audits/security.md` and stage-4b notes below. Gate: `flutter analyze` **0 issues**, `flutter test` **260 passing**, release APK + release iOS build both OK. Overall risk **Low**; 11 findings, **1 High (fixed)**, 5 Medium (3 fixed), 5 Low. **SEC-1 High, fixed:** `Info.plist` declared `NSCameraUsageDescription` + `NSPhotoLibraryUsageDescription` worded *"upload document images for analysis"* — scaffold leftovers, no call site touches either API, and they directly contradicted the "No data collected" label on the app's **first** Apple submission; both keys removed and `PRODUCT_SPEC` § Permissions → iOS corrected (it had asserted they were absent). **SEC-2 fixed:** exported PDFs (salary, tax working, net figure) accumulated in the temp dir **forever**, one per calculation date — added `PdfExportService.clearCache()`, swept before each export and at startup. **SEC-4 fixed:** privacy policy had **no IAP section at all** on the release that introduces billing, and was dated Jan 2025 — added, both copies kept identical. **SEC-6 fixed:** `.gitignore` gaps before stage 7's public push (keystore + `key.properties` *were* already covered; missing were bare `*.jks`/`*.p8`/`.env` backstops, `local.properties`, `Generated.xcconfig`, `Pods/`, `.symlinks/`). **Open, not blocking:** SEC-3 (`file_picker` leaves a permanent cache copy of every uploaded settlement agreement and in-app **Delete does not delete it**; Documents is in-memory-only despite the spec claiming a Hive box — **4a owns the product call**), SEC-5 (iOS links **6** third-party Swift packages via `file_picker`, **3 pinned to mutable git branches** — `Package.resolved` must stay committed, never "Update to Latest Package Versions"), SEC-8 (no R8/minify — deliberately not applied to an already-live app without a device purchase test), SEC-11 (`integration_test` links into the release iOS binary). **Verified clean:** merged **release** manifest has exactly the 4 expected permissions, `allowBackup=false` with both rule files genuinely covering the Hive box, no cleartext, no unexpected exported component; **no HTTP client anywhere in `lib/`**; no secrets; no PII in any log; every pod privacy manifest declares **zero** collected data. Privacy labels: **"Data Not Collected" (Apple)** and **"No data collected" (Play)** are both supportable — Play via the Billing carve-out, **conditional on no store text claiming the app never uses the internet**. Signing untouched. | 2026-08-06 |
+| 4b | security | mobile-security-auditor | **DONE — `Verdict: PASS`**, see `docs/audits/security.md` and stage-4b notes below. Gate: `flutter analyze` **0 issues**, `flutter test` **260 passing**, release APK + release iOS build both OK. Overall risk **Low**; 11 findings, **1 High (fixed)**, 5 Medium (3 fixed), 5 Low. **SEC-1 High, fixed:** `Info.plist` declared `NSCameraUsageDescription` + `NSPhotoLibraryUsageDescription` worded *"upload document images for analysis"* — scaffold leftovers, no call site touches either API, and they directly contradicted the "No data collected" label on the app's **first** Apple submission; both keys removed and `PRODUCT_SPEC` § Permissions → iOS corrected (it had asserted they were absent). **SEC-2 fixed:** exported PDFs (salary, tax working, net figure) accumulated in the temp dir **forever**, one per calculation date — added `PdfExportService.clearCache()`, swept before each export and at startup. **SEC-4 fixed:** privacy policy had **no IAP section at all** on the release that introduces billing, and was dated Jan 2025 — added, both copies kept identical. **SEC-6 fixed:** `.gitignore` gaps before stage 7's public push (keystore + `key.properties` *were* already covered; missing were bare `*.jks`/`*.p8`/`.env` backstops, `local.properties`, `Generated.xcconfig`, `Pods/`, `.symlinks/`). **Open, not blocking:** SEC-3 (`file_picker` leaves a permanent cache copy of every uploaded settlement agreement and in-app **Delete does not delete it**; Documents is in-memory-only despite the spec claiming a Hive box — **4a owns the product call**), SEC-5 (iOS links **6** third-party Swift packages via `file_picker`, **3 pinned to mutable git branches** — `Package.resolved` must stay committed, never "Update to Latest Package Versions"; **FIXED 2026-08-07 in the stage-7 fix round — `file_picker` replaced by `file_selector`, all six gone, `Package.resolved` no longer exists because no remote SPM dependency remains**), SEC-8 (no R8/minify — deliberately not applied to an already-live app without a device purchase test), SEC-11 (`integration_test` links into the release iOS binary). **Verified clean:** merged **release** manifest has exactly the 4 expected permissions, `allowBackup=false` with both rule files genuinely covering the Hive box, no cleartext, no unexpected exported component; **no HTTP client anywhere in `lib/`**; no secrets; no PII in any log; every pod privacy manifest declares **zero** collected data. Privacy labels: **"Data Not Collected" (Apple)** and **"No data collected" (Play)** are both supportable — Play via the Billing carve-out, **conditional on no store text claiming the app never uses the internet**. Signing untouched. | 2026-08-06 |
 | 5 | metadata | growth-monetization → release-manager | **DONE — both halves.** *release-manager half (2026-08-07):* fastlane metadata written for **en-GB and en-US on both stores**, every field verified against its store cap programmatically (**0 over-length**; tightest are Play en-US title at exactly 30/30 — fallback `ByeByeJob: Severance Pay Tax` (28) if the console counter disagrees — iOS en-GB keywords 100/100, en-GB description 3991/4000, en-US 3979/4000, ASC review notes 3979/4000). iOS primary category **FINANCE**, secondary **BUSINESS**; review_information complete incl. phone `+447415533188` and `demo_account_required=false`. `ios/fastlane/app_privacy_details.json` = **DATA_NOT_COLLECTED**. `android/fastlane/data_safety_answers.md` written as the full console answer sheet: **No data collected / No data shared**, advertising ID **No**, app access **no restrictions**, IARC **"All other app types"** with **digital goods YES** (this answer *changes* from the live rating, which was filed against a build with no billing), target audience **18+**, financial features **"none of the above"** with the reasoning written out because the Finance category will surface that form, news/government/health **No**, and **no permission declaration is filed** (no exact-alarm, no full-screen-intent, no media permission — attach goes through the system document picker). Release notes describe the update honestly: **free download, Pro unlock, PDF export is new, UK 2026/27 + US TY2026 rates, corrected head-of-household table and WARN one-third-of-site rule, key dates and documents now persist.** Copy was audited programmatically against the pipeline's own rules — **no "remind/alert/notify" anywhere in customer-facing copy, no currency figure, no government body in any indexed field, no offline-absolute, no advice framing.** `privacy_policy.md` rewritten to cover attached documents and key dates (and to stop saying "uploaded documents"), `assets/legal/privacy_policy.md` kept byte-identical, and `privacy_policy.html` generated for the canonical GitHub Pages URL. Long-form review notes preserved at `store_assets/store_listing/review_notes_full.txt`. See the stage-5b notes below. *growth half (2026-08-06):* `docs/ASO.md` and `docs/MONETIZATION.md` written from live competitor pulls (iTunes Search API `gb`/`us`, Play `gl=GB`/`gl=US`, 2026-08-06). **Two stage-0 corrections, see the stage-5 notes below: (a) ByeByeJob is ALREADY LIVE on the App Store** — id `6757801661`, released 2026-01-15, v1.0, primary category **Utilities**, 6 iPad screenshots on file, so **iOS is an UPDATE and iPad is already in the live device family**; **(b) both live listings are PAID apps** (£3.99/$3.99 Apple, £3.59/$3.99 Play), so this release is a paid→free conversion, and **Play's paid→free is irreversible**. Recommendations: Play title `ByeByeJob: Redundancy Pay UK` (en-GB) / `ByeByeJob: Severance Pay & Tax` (en-US); iOS name+subtitle and both 100-char keyword fields split en-GB/en-US; **category → Finance on both stores**; £4.99 confirmed against live rivals with **$4.99 set explicitly for US** (a documented departure from the sleepy_clock auto-conversion precedent, reasons in `MONETIZATION.md` §4); countries flagged as a founder decision, not taken. | 2026-08-06 |
 | 6 | compliance | app-store-review-auditor | **DONE — `Verdict: PASS`** after two fix rounds, re-verified by the original auditor on 2026-08-07. **0 Blockers · 5 High · 4 Medium · 6 Low** — see `docs/audits/store-compliance.md`. **Both blockers closed by doing the work, not by arguing the finding away.** **C-1** (paid→free re-selling features the paid v1.0 already included): the sales lookup came back **1 Apple unit, not 0**, so a receipt-based grandfather path was built — re-verified in code: right plugin API, silent file read (**not** `startRefreshReceiptRequest`, which can raise a credentials sheet), StoreKit 2 correctly ruled out (`AppTransaction` is **iOS 16+** vs a **13.0** target, so it would have excluded the very buyer at issue), bounds-checked DER walk that fails closed and finds the payload by OID, and `_grant()` sets the single `isPro` flag so the buyer keeps **all four** gates. **C-2** (introduced by that fix, and the more dangerous of the two): `buildNumberOf` split on `.` so the sandbox sentinel `"1.0"` → build 1 → grant, and **App Review runs on sandbox receipts** — the reviewer would have seen "Pro is active" with no buy button, been unable to exercise `com.froggyeye.byebyejob.pro`, and been unable to clear it by reinstalling (Apple **2.1**), on a submission whose own notes hand them a test script for that paywall. Closed by requiring the whole trimmed string to parse as an integer; `"4"` grants, `"1.0"`/`"1.0.0"`/`"4.0"`/`"0.9"` → `undetermined` → no grant. Costs the real buyer nothing because **`CFBundleVersion` is `$(FLUTTER_BUILD_NUMBER)` and has only ever been a bare integer** (`1.0.0+4` → `"4"`). **In-binary copy landed in the same rebuild — stage 7 could never have reached it:** ToS redated **August 2026** with full **Purchases** + **Refunds** sections (non-consumable, storefront pricing, Apple/Google as processor, Restore's location, UK/EU statutory rights) plus a plain-English paragraph explaining the grandfather path to the buyer; the termination clause now carves out the paid unlock **and the same hole was closed in *Updates to the App* and *Changes to Terms***, which the finding did not ask for; the Reminders screen now says in-UI that nothing is scheduled, **in both the empty and the populated state**, with the bell replaced — `remindersNoAlertsNote` has a real consumer at `reminders_screen.dart:337` and two widget tests pin it (the populated-state one is the half that is easy to miss). **Gate re-run independently by the auditor:** `flutter analyze` **No issues found** · `flutter test` **326 passing, 0 failing** · metadata re-measured, **no over-length field**, ASC notes **3940/4000**, the two at-cap fields unchanged with fallbacks standing. **⚠ Stage 7 must upload the build carrying these fixes** — the ToS and Reminders copy are bundled assets and cannot be corrected from a console. **Remaining, all stage-7-owned or recorded decisions:** H-1/H-2 privacy URL (Pages **not enabled**, `has_pages:false`; repo exists with a **stale Jan-2025 policy** the raw `.md` URL still serves at 200; project is **not a git repo**; make the Pages HTML canonical in **both** consoles), H-3 all 18 screenshots are **CAPTURE MISSING** placeholders (two capture runs, `06_pro` needs `SCREENSHOT_LOCKED=true`, shoot on **Android**), **H-4 rewrite `screens.js:31` "What the law says you're owed" BEFORE the render** (advice framing, and false on the US storefront where one set serves both locales), H-6 **iPad decided — keep the device family, shoot no set, do NOT clear the 6 live iPad slots**, H-7 fastlane upload dirs. New **L-6**: the More-list entry still uses `Icons.notifications` + "Track important dates" (`app_router.dart:175-177`) — one tap before a screen that now says it will never ring; cosmetic, not worth a rebuild. Superseded blocker history for the record: **C-2 — the grandfather path handed Pro to App Review.** `AppReceipt.buildNumberOf` splits on `.` and takes the head, so the StoreKit **sandbox sentinel `"1.0"` → build 1 → `1 < 5` → grant**. Sandbox and TestFlight are exactly where **App Review** runs, so the reviewer launches, is silently granted Pro **permanently** (`grandfather_checked` cached), and `paywall_screen.dart`'s `if (entitlement.isPro) _AlreadyUnlocked() else …` shows them **"Pro is active" with no buy button, no restore button and no free-vs-Pro table** — they cannot exercise `com.froggyeye.byebyejob.pro` at all, and **reinstalling does not clear it** (same sandbox receipt → same grant). Apple **Guideline 2.1 App Completeness** + "Developer Action Needed" on the IAP, which is attached to the version per house-facts. Worse, `notes.txt` hands the reviewer a test script — *"Export PDF below it is locked and opens the paywall"* — for a paywall that will never appear. **The recorded rationale is a false dichotomy:** `grandfather_service_test.dart:136` says granting on `"1.0"` is *"Acceptable — the alternative is refusing the real buyer"*, and the audit resolution note says it *"has no effect on production"*. Both wrong — **the real buyer's receipt says `"4"`** (v1.0 shipped `1.0.0+4`; `CFBundleVersion = $(FLUTTER_BUILD_NUMBER)` has only ever been a bare integer), so a **dotted** value is never a genuine ByeByeJob receipt and refusing it costs the buyer nothing; and App Review is the *gate to* production. **Fix (3 lines):** `buildNumberOf` → `int.tryParse(trimmed)` on the whole string, no `.split('.')`; flip `grandfather_service_test.dart:136` to expect `notEligible` and drop the `buildNumberOf('1.0')==1` / `('1.0.0')==1` expectations at :82-83. **Unaffected — do not over-correct:** screenshot capture is fine (`06_pro` shoots on **Android** → `notApplicable` before any StoreKit call, and `SCREENSHOT_LOCKED=true` pins the locked state anyway). **C-1 RESOLVED and re-verified against the code, not the note:** `SKReceiptManager.retrieveReceiptData` is the right API and a silent file read (**not** `startRefreshReceiptRequest`, which can raise a credentials sheet ✓); the StoreKit-2 rejection is correct and load-bearing (`AppTransaction` is **iOS 16+**, target is **13.0** — it would have excluded exactly the v1.0 buyer on iOS 13–15); the DER walk in `app_receipt.dart` rejects high-tag-number/indefinite/oversized lengths, cannot spin on a zero-length element, finds the payload **by OID** not position, reads attribute **19**, fails closed everywhere; not verifying the signature is the right trade-off and fails *open* toward the customer; `_grant()` sets the single `isPro` flag so the buyer really does get **all four** gates; caching discipline right (`undetermined` deliberately uncached); Restore re-runs with `force` because a v1.0 buyer has **no IAP transaction to restore**; the "sold zero units" sentence is gone and the replacement states the real number and mechanism (surviving "zero units" strings all refer to **Play**, accurate). **⚠ H-5 and M-1 have changed OWNER, not severity — they are BUNDLED ASSETS and stage 7 cannot fix them, only a rebuild can.** C-2 forces that rebuild anyway, so `assets/legal/terms_of_service.md` (still **"January 2025"**, still **no purchase/refund section**) + the termination-clause carve-out + one honest line on the Reminders screen must ride along or they cost a whole release cycle. **H-4 must land before the capture pass** (`screens.js:31` still `'What the law says you're owed'`) or the render is done twice. H-1/H-2/H-3/H-6/H-7 remain stage-7-owned as originally written. Original blocker for the record: **C-1 — the paid→free conversion took away features people already bought.** Only **one** of the four Pro gates is new: `pdf_export_service.dart` was created 2026-08-06 (task B3, "does not exist yet"), but `templates/`, `offer_comparison/` and `document_explainer/` are **13 Jan 2026 directories** — they shipped **unlocked in the paid v1.0**, and the clause explainer was *advertised* in the live iOS description (*"Analyze settlement agreements"*, `docs/ASO.md` §7). There is **no grandfather path** in the code (`grep grandfather\|legacy\|previouslyPurchased\|wasPaid lib` → 0 hits). Apple 3.1.1/3.1.2(a) forbids removing purchased functionality. The review notes assert *"Version 1.0 sold zero units"* — grounded for **Play** (stage 0 read **0 installs** off the console) but **not for Apple**, where every source records **0 ratings**, and ratings ≠ sales. **Stage 7 must read App Store Connect → Sales and Trends (2026-01-15 → today) BEFORE uploading a binary**, not before flipping the price: zero → ship; non-zero → back to stage 1 for a grandfather path (a rebuild) and rewrite that sentence. **Highs:** (H-1) privacy URL **404** — `mksoft-ltd/byebyejob` exists but is 1 KB holding only the stale `privacy_policy.md`, **`has_pages:false`** so pushing the HTML is *not* enough (Pages must be enabled separately), and the project is **not a git repo** so the remote has history a naive push will reject; (H-2) the raw `.md` URL Apple has on file returns **200 serving the January 2025 policy** — no IAP section, "Uploaded documents", absolute no-transmit claim — so the URL that works is wrong and the URL in the binary is right but dead; make the Pages HTML canonical in **both consoles** (ASC's live Privacy Policy URL field still holds the raw one, and `supply` cannot upload Play's); (H-3) **all 18 screenshots are CAPTURE MISSING placeholders**, both `raw/` dirs are `.gitkeep`-only — needs **two** capture runs (`06_pro` needs `SCREENSHOT_LOCKED=true`) and stage 3 says capture on **Android**; (H-4) lead headline **"What the law says you're owed"** breaks `screens.js`'s own copy rule 1 *and* is **false on the US storefront** — one rendered set serves both locales, so it sits above an en-US description opening *"Nothing in US law says your employer owes you a payout at all"*; (H-5) **`assets/legal/terms_of_service.md` is dated January 2025 with no purchase/refund section at all** on the release that introduces billing — the SEC-4 defect one file across, missed because that fix was scoped to "the privacy policy"; (H-6) **iPad decision made** (`screens.js:141` deferred it here): **keep the device family, shoot no new set, do NOT clear the 6 live iPad slots** — family is `1,2` in all three configs, the listing already carries v1.0 iPad shots which ASC retains on an update, and `lib/` has **zero** `LayoutBuilder`/`maxWidth`/`ConstrainedBox`/`MediaQuery.width`, so honest iPad captures would show stretched phone layouts and make the listing *worse*; max-width + iPad set → v1.2 backlog; (H-7) `ios/fastlane/screenshots/` and `android/…/images/` don't exist. **Mediums:** Reminders screen never says nothing is scheduled (bell icon + "Add Reminder" + "Due Date"; the only denial is a **Dart doc comment** — store copy and privacy policy are honest, the app is not); ToS termination-at-any-time clause vs a paid unlock; two fields exactly at cap; single screenshot set across locales (US listing leads with a UK calculation); Finance category surfaces Play's Financial-features form (**"none of the above" stress-tested and holds** — no money movement, no filing, no advice, no lead-gen; fallback is reverting *Play* to Business, never dropping the tax estimate); headline 04 "Know what to do next". **Verified clean against artefacts, not annotations:** merged release manifest parsed as XML = **exactly** INTERNET/ACCESS_NETWORK_STATE/BILLING/DYNAMIC_RECEIVER_NOT_EXPORTED, no runtime permission, no AD_ID → **file no permission declarations**; **every metadata field re-measured in Python — 0 over cap**, matching the stage-5 self-report; native `in_app_purchase` only, non-consumable, **Restore reachable at More→Legal&About without hitting a lock**, `displayPrice` has **no fallback literal** so no GBP leaks to en-US; **two real privacy-link consumers** (paywall `url_launcher` + bundled asset offline copy, `diff`-identical to repo root) so 5.1.1(i) survives even while H-1 is open; `ITSAppUsesNonExemptEncryption=false`, no bundled crypto in Pods; `DEVELOPMENT_TEAM=696939LPWV` in **all three** configs; versionCode **5 > live 4**, CFBundleShortVersionString **1.1.0 > live 1.0**; no government body in **any** indexed field; Play's 170-char preview clean on both locales; **disclaimer chain complete** — the same `calculatorDisclaimer` renders on both forms, the comparison screen **and inside the exported PDF**, and `comparison_screen.dart:286` refuses to invent a US floor. | 2026-08-07 |
 | 6-fix | C-1 grandfather path | flutter-architect | **DONE — Blocker C-1 implemented, not argued away.** The lookup C-1 demanded was done and **came back non-zero**: App Store Connect lifetime Sales and Trends shows **1 unit sold on Apple**, Play **0 installs**. So the app now grandfathers that buyer: on launch it reads `original_application_version` out of the App Store receipt already on the device (plugin API `SKReceiptManager.retrieveReceiptData`, parsed in pure Dart — **no Swift, no platform channel**) and grants Pro permanently when it is below build **5**, tagged `pro_source = grandfathered_paid_v1`. On-device, silent, run-once, fail-safe, **iOS only**. Restore re-runs the same check because a v1.0 buyer has no IAP transaction to restore. The "sold zero units" sentence is gone from all three files that carried it. **Caught a defect that `flutter analyze` could not see:** caching the non-Apple answer put a Hive write on every provider build and hung `test/pro_gate_test.dart` outright under the fake clock. Gate: `flutter analyze` **0 issues** · `flutter test` **323 passing** (was 294) · `flutter build ios --debug --no-codesign` **OK**. See the stage-6-fix notes below. | 2026-08-07 |
 | 6-fix2 | C-2 + in-binary copy | flutter-architect | **DONE.** Round 1's grandfather path opened Blocker **C-2**: mapping the StoreKit sandbox's `original_application_version` `"1.0"` to build 1 granted Pro to **App Review**, who runs on sandbox — reviewer sees Pro active, no buy button, cannot exercise the IAP the review notes ask them to test (Guideline 2.1). My recorded rationale was wrong and checkable: `CFBundleVersion` is `$(FLUTTER_BUILD_NUMBER)`, only ever `4` then `5`, so the real buyer's receipt says `"4"`. `buildNumberOf` now requires a **bare integer**; every dotted form grants nothing, and TestFlight correctly sees the locked state. Same rebuild carried the in-binary copy stage 7 cannot reach: **H-5** ToS redated Aug 2026 with a full Purchases + Refunds section, **M-2** termination clause tied to unlawful use with "a bought Pro remains yours" (plus the two neighbouring clauses that reached the same outcome), **M-1** Reminders screen now states in-UI that nothing is scheduled, in **both** empty and populated states, and the bell icon is gone. Gate: `flutter analyze` **0 issues** · `flutter test` **326 passing** (was 323) · `flutter build ios --debug --no-codesign` **OK**. See the stage-6-fix-round-2 notes below. | 2026-08-07 |
-| 7 | publish | store-publisher | **PLAY SUBMITTED AND IN REVIEW · iOS BLOCKED on `ITMS-90683`** — see the stage-7 notes below. **The iOS blocker is not a publishing failure and cannot be fixed from a console: SEC-1 removed `NSCameraUsageDescription`/`NSPhotoLibraryUsageDescription` on the grounds that no Dart call site uses them, but Apple scans the linked binary, and SEC-5 had already recorded that `file_picker` statically links DKImagePickerController / DKPhotoGallery / DKCamera / SDWebImage / TOCropViewController / SwiftyGif with no SPM opt-out. Two findings, one fact. Builds 5 and 6 both failed processing; `altool` said UPLOAD SUCCEEDED and `--validate-app` said VERIFY SUCCEEDED both times, and a failed upload never becomes a `builds` resource, so every API check reported "still processing" for six hours — only TestFlight → Build Uploads showed it. Needs a flutter-architect round: restore the two keys with honest wording, or drop `file_picker`'s media libraries (which also closes SEC-5). `Info.plist` deliberately untouched.** **Founder decisions taken 2026-08-07: (1) paid→free flip approved for BOTH stores (Play irreversibility acknowledged); (2) countries PRUNE to UK+US on both stores; (3) US Pro price $4.99 set EXPLICITLY.** Gate: `flutter analyze` **0 issues** · `flutter test` **326 passing**. **H-1/H-2 closed** — repo pushed as a fast-forward onto the existing 1 KB history, Pages enabled, `privacy_policy.html` **200 and diff-identical**, and the stale raw `.md` URL now serves the same current policy so the two agree. **H-3/H-4/H-6/H-7 closed** — headline 01 rewritten off the entitlement claim, 04 off "Know", iPad decision recorded in `screens.js`, **all six shots captured on BOTH an Android emulator and a 6.9" iPhone simulator (6 unique md5s each, opened as images)**, rendered, and staged into both fastlane trees by the new `store_assets/sync_fastlane.sh` with dimension assertions. **Play:** AAB versionCode 5 to production as **draft**, both locales' listing text + 6 screenshots + icon + feature graphic, changelog 5, **verified by API read-back (exactly 6 per locale, no doubling)**; IAP `com.froggyeye.byebyejob.pro` **ACTIVE, legacyCompatible, GB £4.99 / US $4.99 explicit**. **Apple:** IPA 1.1.0(5) uploaded and independently re-validated, version 1.1.0 created (platform IOS, no stray macOS), metadata + 6 screenshots per locale delivered, **price flipped £3.99 → FREE**, age rating set (4+) on the *editable* appInfo, IAP created with review screenshot → **READY_TO_SUBMIT**. Keystore backed up to `~/.app-keystores/byebyejob/` (700/600, sha256 verified). **Three things are NOT automatable and are the founder's: the Apple territory prune (proved console-only — `appAvailabilities` allows only CREATE/GET_INSTANCE and CREATE 409s on a live app), the Apple privacy nutrition label Publish, and all the Play console declarations + rollout.** Two findings raised, one acted on: the en-US listing carried **9 legacy 6.5" screenshots including AI-generated mockups with fabricated UI and the condemned "Know Your Rights" copy** — deleted; **one of the six protected iPad shots is the same kind of mockup** — left alone and escalated, because H-6 explicitly protected that set. | 2026-08-07 |
+| 7 | publish | store-publisher | **DONE — BOTH STORES SUBMITTED FOR REVIEW.** **Apple:** version **1.1.0 + build 7** and IAP `com.froggyeye.byebyejob.pro` are both **`WAITING_FOR_REVIEW`**, verified by API read-back. **Play:** production **versionCode 5** `completed`, sent for review by the founder, quick checks passed. Gate before upload: `flutter analyze` **0 issues** · `flutter test` **331 passing**. Apple state: price **£3.99 → Free**, territories **GBR+USA** (`availableInNewTerritories: false`), age rating 4+, 6 screenshots per locale + 5 genuine iPad captures, Pages privacy URL in both locales, IAP **£4.99 GB / $4.99 US** with review screenshot. Play state: both locales' listing text, 6 screenshots, icon, feature graphic, changelog 5; IAP **ACTIVE, `legacyCompatible`, £4.99 / $4.99**. **Builds 5 and 6 were rejected by Apple with `ITMS-90683`** — SEC-1 removed the two purpose strings that SEC-5's statically-linked `file_picker` media libraries required; the fix round swapped in `file_selector` and build 7 went **VALID in three minutes**, with all four API symbols and all six libraries at **zero** in the binary. H-1 to H-7 all closed; two fabricated-UI screenshot sets removed from the live listing. Keystore backed up to `~/.app-keystores/byebyejob/`. See the stage-7 notes and the fix-round note below. | 2026-08-07 |
+| 7f | fix round | flutter-architect | **DONE — `ITMS-90683` and SEC-5 both closed by replacing `file_picker` with `file_selector`.** See the stage-7 fix-round note at the end of this file. Gate: `flutter analyze` **0 issues** · `flutter test` **331 passing** · `flutter build ipa --release --build-number=7 --export-options-plist=ios/ExportOptions.plist` **OK** · `flutter build apk --debug` **OK**. **Symbol scan of the build-7 `Runner` binary: 0** occurrences of `UIImagePickerController`, `PHPhotoLibrary`, `PHAssetCollection`, `DKImagePickerController`, `DKCamera`, `DKPhotoGallery`, `SDWebImage`, `SwiftyGif`, `TOCropViewController`, `AVCaptureDevice` — against 115/90/87/23/6 on build 5 — with `UIDocumentPickerViewController` and `FileSelectorPlugin` at **4** each as the control proving the scan can find things, the scan repeated across the whole `Payload/` tree, and no `NS*UsageDescription` in the built `Info.plist`. **`Package.resolved` is gone (both copies): the iOS graph has no remote Swift Package left to pin, so SEC-5's standing "keep it committed / never Update to Latest Package Versions" conditions no longer have a subject.** iOS deployment target 13.0 → **15.0** (all three configs + Podfile). `ios/Runner/Info.plist` untouched, and now correct for a reason that survives Apple's scan rather than an argument about call sites. `pubspec.yaml` still `1.1.0+5`, `AppInfo.firstFreeBuildNumber` still **5**, signing and `ExportOptions.plist` untouched. **Upload `build/ios/ipa/ByeByeJob.ipa` (22.3 MB, `1.1.0 (7)`).** Play's in-review versionCode 5 still carries `file_picker` and is unaffected; the next AAB must be **versionCode ≥ 6**, and upgrading Android users are covered because the launch sweep still clears `<cache>/file_picker/`. Merged Android manifest re-parsed as XML: the same four permissions, nothing added. | 2026-08-07 |
 
 
 ## Conductor update 2026-08-07 (post-publisher, Play console drive)
@@ -1401,3 +1402,209 @@ cd ios     && fastlane release     # once the ITMS-90683 fix lands
 GEM_HOME=/opt/homebrew/Cellar/fastlane/2.237.0/libexec GEM_PATH=$GEM_HOME \
   /opt/homebrew/opt/ruby/bin/ruby tools/publish/asc_submit.rb
 ```
+
+---
+
+## Stage 7 fix round — ITMS-90683 / SEC-5: `file_picker` → `file_selector` (flutter-architect, 2026-08-07)
+
+Gate: `flutter analyze` **0 issues** · `flutter test` **331 passing, 0 failing**
+(was 326) · `flutter build ipa --release --build-number=7` **OK** ·
+`flutter build apk --debug` **OK**. Signing, `ExportOptions.plist` and
+`pubspec.yaml`'s `version: 1.1.0+5` untouched.
+
+**Option B was taken**, per the decision escalated at the end of the stage-7
+notes: replace the picker rather than restore the purpose strings. It removes
+all six libraries, closes **SEC-5** including the three mutable branch pins, and
+makes the absence of the keys a property of the binary instead of an argument
+about call sites.
+
+### The plugin, and why it was checked before being trusted
+
+**`file_selector ^1.1.0`** (flutter/packages, first-party). Its iOS
+implementation was read before the swap rather than assumed clean:
+`file_selector_ios/ios/file_selector_ios/Package.swift` declares
+`dependencies: []`, and the whole native implementation is **three Swift
+files** whose only picker is `UIDocumentPickerViewController`. Android uses
+`Intent.ACTION_OPEN_DOCUMENT`. No fallback to a hand-rolled platform channel
+was needed.
+
+Two behaviours were read out of the plugin sources because the cleanup depends
+on them, and both differ from `file_picker`:
+
+- **Android** copies to `<cache>/<uuid>/<name>` — *one directory per pick*,
+  where `file_picker` used a single `<cache>/file_picker/`. The uuid is
+  `UUID.nameUUIDFromBytes(uri)`, so re-picking the same file reuses the
+  directory rather than multiplying them.
+- **iOS** returns the OS's import copy at `<tmp>/<bundle-id>-Inbox/<name>`
+  and does **not** move it, where `file_picker` moved it to the temp root.
+
+Both land inside `getTemporaryDirectory()`, so the existing "only delete a
+source that sits inside the temp dir" guard — which exists so the *desktop*
+case, where the picker returns the user's real file, cannot destroy an original
+— still holds unchanged and was verified, not assumed.
+
+### Stage-4 Documents semantics preserved, with two gaps closed
+
+Copy-into-app-storage on attach, delete-the-picker-copy, missing-file prune,
+delete-removes-file-and-entry, and the file-name-not-path index are all as
+stage 4 left them. Two things had to change:
+
+1. **`FilePicker.platform.clearTemporaryFiles()` is gone and was not replaced
+   with an equivalent.** There is no equivalent, and that is the point: on iOS
+   that call emptied the **whole temporary directory**, which is also where
+   `PdfExportService` leaves an export waiting on the share sheet. It is
+   replaced by `sweepPickerLeftovers()`, which deletes **directories it can
+   name** — `file_picker`'s old `<cache>/file_picker/` (still on the disk of
+   anyone running the currently-published Play build) and any `*-Inbox` — and
+   **never touches a file in the temp root**. A test asserts an export file
+   survives the sweep.
+2. **Cancelling the Add Document dialog now deletes the picker's copy.**
+   Picking a file and backing out left a copy with nothing aware of it; the old
+   launch-time `clearTemporaryFiles()` happened to mop it up, and a targeted
+   sweep cannot, because Android's directory name is a hash of the source URI.
+   So it is cleaned up where the path goes out of scope
+   (`DocumentStore.discardPickerCopy`), which is deterministic rather than
+   opportunistic. `_showDocumentDialog` now returns whether the file really
+   landed in app storage; the copy is discarded on cancel, on dismiss, and on a
+   failed copy.
+
+Empty per-pick directories are pruned upward while they are empty and strictly
+inside the temp dir, so Android does not accumulate one dead directory per
+attachment. It cannot reach the temp dir itself.
+
+### Symbol scan — the actual verification
+
+`Payload/Runner.app/Runner` from the build-7 App Store IPA, `strings -a` and
+`nm -a`:
+
+| Symbol | build 5 (rejected) | **build 7** |
+|---|---|---|
+| `DKImagePickerController` | 115 | **0** |
+| `SDWebImage` | 90 | **0** |
+| `DKPhotoGallery` | 87 | **0** |
+| `DKCamera` | 23 | **0** |
+| `UIImagePickerController` | 6 | **0** |
+| `PHAssetCollection` | 4 | **0** |
+| `PHPhotoLibrary` | 1 | **0** |
+| `AVCaptureDevice` | 1 | **0** |
+| `SwiftyGif` / `TOCropViewController` | linked | **0** |
+
+**A zero count means nothing unless the scan can find things**, so the control
+is recorded too: `UIDocumentPickerViewController` and `FileSelectorPlugin` each
+appear **4** times in the same binary. The scan was also run across the entire
+`Payload/` tree rather than the main executable alone (0 files contain any of
+the names), and `otool -L Runner` links no photo, camera or asset framework.
+`Info.plist` in the built app contains **no** `NS*UsageDescription` key.
+
+**`Package.resolved` no longer exists — both copies.** Xcode deleted them on
+the first resolve because the iOS graph now has **no remote Swift Package
+dependency at all**; every entry in the generated
+`FlutterGeneratedPluginSwiftPackage/Package.swift` is a local path. SEC-5's
+standing conditions ("keep it committed", "never Update to Latest Package
+Versions") no longer have a subject. If a future dependency reintroduces the
+file, they come back with it.
+
+### iOS 15.0
+
+`IPHONEOS_DEPLOYMENT_TARGET` 13.0 → **15.0** in all three configurations, and
+`ios/Podfile` now sets `platform :ios, '15.0'` (it was a commented-out `13.0`).
+The built `Info.plist` reads `MinimumOSVersion 15.0`. The grandfather receipt
+path is unaffected — it is a file read plus a DER walk, not a version-gated API.
+
+### What the publisher needs to know
+
+- **IPA: `build/ios/ipa/ByeByeJob.ipa`, 22.3 MB, `1.1.0 (7)`.** Builds 5 and 6
+  stay burnt. `pubspec.yaml` is still `1.1.0+5` and
+  `AppInfo.firstFreeBuildNumber` is still **5** — the build number came from
+  `--build-number=7` on the command line, as intended.
+- **Android is a rebuild, not a re-upload.** Play already has versionCode 5 in
+  review carrying `file_picker`; nothing here forces a new Play submission. But
+  the repo and that artifact now differ, so **the next AAB must be versionCode
+  6 or higher** and will carry the new picker. Upgrading Android users are
+  handled: the launch sweep still clears `<cache>/file_picker/`.
+- **The permission surface did not move.** The merged Android manifest was
+  re-parsed as XML after the swap: exactly the same four entries
+  (INTERNET, ACCESS_NETWORK_STATE, BILLING, DYNAMIC_RECEIVER_NOT_EXPORTED),
+  no runtime permission, no `READ_MEDIA_IMAGES` — the JPEG/PNG entries in the
+  accepted type list arrive through the document picker, not a media store.
+  Privacy answers on both stores are unchanged.
+- **`ios/Runner/Info.plist` was not touched**, as instructed, and is now correct
+  for a reason that survives a scan.
+- SEC-8 (no R8/minify) and SEC-11 (`integration_test` links into the release
+  iOS binary) remain open and were out of scope for this round.
+
+### Files touched
+
+`pubspec.yaml`, `pubspec.lock`, `lib/services/document_store.dart`,
+`lib/features/documents/screens/documents_screen.dart`, `lib/main.dart`,
+`ios/Podfile`, `ios/Podfile.lock`, `ios/Runner.xcodeproj/project.pbxproj`,
+`test/documents_test.dart` (33 → **39** tests), `docs/PRODUCT_SPEC.md`
+(§ Data model, § Permissions → Android + iOS, new § iOS supply chain),
+`docs/audits/security.md` (SEC-5 resolution + status, SEC-1 corrected where its
+reasoning was the thing that failed, SEC-6 and the supply-chain section
+updated), `PIPELINE.md`.
+
+---
+
+## Stage 7 — submission (store-publisher, 2026-08-07)
+
+**Both stores are submitted. This closes the pipeline.**
+
+| | Apple | Google Play |
+|---|---|---|
+| Artifact | **1.1.0 build 7** | **versionCode 5** (`1.1.0`) |
+| State | version **`WAITING_FOR_REVIEW`** | production `completed`, sent for review, quick checks passed |
+| IAP | `com.froggyeye.byebyejob.pro` **`WAITING_FOR_REVIEW`** | **ACTIVE**, `legacyCompatible` |
+| Price | app **Free**, Pro **£4.99 / $4.99** | app **Free**, Pro **£4.99 / $4.99** |
+| Territories | **GBR + USA**, new-territories off | UK + US |
+
+All verified by API read-back, not by a tool's exit code.
+
+### The fix worked, and the binary proves it
+
+`file_selector` replaced `file_picker`. In the shipped `Payload/Runner.app/Runner`,
+every symbol Apple's scan named and every library behind them is now at **zero**:
+`UIImagePickerController`, `PHPhotoLibrary`, `AVCaptureDevice`,
+`PHAssetCollection`, `DKImagePickerController`, `DKPhotoGallery`, `DKCamera`,
+`SDWebImage`, `SwiftyGif`, `TOCropViewController`. No purpose strings are
+declared and none are required. The IPA fell from 26.4 MB to **22.3 MB**, and
+`UIDeviceFamily` is still `[1,2]` so the iPad family survives.
+
+**Build 7 reached `VALID` in three minutes.** Builds 5 and 6 never became
+`builds` resources at all. That gap is the tell: a rejected upload is not a slow
+upload, and no amount of polling `/v1/builds` can distinguish them, because the
+resource a failed upload would occupy is never created. **TestFlight → Build
+Uploads is the only place the failure is visible.** Six hours were spent
+polling an endpoint that could not have answered.
+
+### The IAP had to be added from its own page, and the API cannot do it
+
+The draft submission created by `asc_submit.rb` contained **only the app
+version**. `POST /v1/reviewSubmissionItems` with an `inAppPurchaseV2`
+relationship answers `409 ENTITY_ERROR.RELATIONSHIP.UNKNOWN — 'inAppPurchaseV2'
+is not a relationship on the resource 'reviewSubmissionItems'`. There is no API
+path for it.
+
+It is a console click: the IAP's own page → **Add for Review** → choose the
+**existing** draft submission rather than "Create New Submission", so the
+product is reviewed *with* version 1.1.0. App Store Connect states the reason on
+that page: *"Your first non-consumable in-app purchase must be submitted with a
+new app version."* Submitting the version alone would have shipped a paywall the
+reviewer could not exercise — the Guideline 2.1 failure mode C-2 was raised for,
+arriving from a different direction.
+
+Two items in the submission, both `READY_FOR_REVIEW`, before `submitted: true`
+was set. Verified before submitting, not after.
+
+`asc_submit.rb` also needed a real fix rather than a retry: re-adding a version
+that is already in a submission fails with
+`ENTITY_ERROR.RELATIONSHIP.INVALID.NOT_ALLOWED`, which names nothing about
+duplication and is indistinguishable from a genuine blocker. The script now
+decides from the **version's own state** — `READY_FOR_REVIEW` means already
+added, `PREPARE_FOR_SUBMISSION` means not — because `?include=appStoreVersion`
+answers 400 on that endpoint and the relationship cannot be read directly.
+
+### How to check review status
+
+Apple: App Store Connect → Distribution → 1.1.0, or re-run
+`ruby tools/publish/asc_state.rb`. Play: Publishing overview.

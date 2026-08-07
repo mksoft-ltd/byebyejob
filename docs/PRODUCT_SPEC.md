@@ -172,18 +172,35 @@ the JSON indexes `reminders` and `documents`. There is no second box: both lists
 generated codecs, and one box means one thing to open at launch. Calculations
 are not persisted — they are recomputed from the form each time.
 
-**Attached documents.** `file_picker` never returns the file the user chose; it
+**Attached documents.** The picker never returns the file the user chose; it
 returns a copy it made in the cache directory, which the OS may reclaim and
-which nothing else will ever delete. So on attach the file is copied into an
-app-private directory — `getApplicationDocumentsDirectory()/documents` — and
-the picker's cache copy is deleted immediately afterwards. The index records
-the **file name** inside that directory, never an absolute path: on iOS the
-container is a UUID directory that changes on every app update, so a stored
-path stops resolving after an App Store update. Delete removes the file as well
-as the index entry, and an entry whose file has gone (a restored index with no
-files behind it) is dropped on the next launch. A one-time sweep at startup
-clears anything an earlier version left in the picker cache. See
-`lib/services/document_store.dart`.
+which nothing else will ever delete. `file_selector` copies into
+`<cache>/<uuid>/<name>` on Android and, via
+`UIDocumentPickerViewController`'s import mode, into
+`<tmp>/<bundle-id>-Inbox/<name>` on iOS. So on attach the file is copied into
+an app-private directory — `getApplicationDocumentsDirectory()/documents` —
+and the picker's copy is deleted immediately afterwards, along with the
+now-empty directory the picker made for it. The index records the **file name**
+inside that directory, never an absolute path: on iOS the container is a UUID
+directory that changes on every app update, so a stored path stops resolving
+after an App Store update. Delete removes the file as well as the index entry,
+and an entry whose file has gone (a restored index with no files behind it) is
+dropped on the next launch. See `lib/services/document_store.dart`.
+
+Two cleanup rules there are easy to undo by accident:
+
+- **Cancelling the Add Document dialog deletes the picker's copy too.** Picking
+  a file and then backing out used to leave the copy in the cache with nothing
+  in the app aware of it. It is cleaned up where the path goes out of scope,
+  because the Android directory is named from a hash of the source URI and
+  cannot be recognised by name afterwards.
+- **The startup sweep names directories and never touches a file in the
+  temporary directory root.** `PdfExportService` writes an exported calculation
+  there before handing it to the share sheet. The previous version called
+  `file_picker`'s own `clearTemporaryFiles()`, which on iOS empties the *whole*
+  temporary directory and could truncate a file the user was mid-share on;
+  that call is gone. The sweep clears `<cache>/file_picker/` (what the
+  currently-published build left on Android) and any `*-Inbox` directory.
 
 **Android backup is disabled** (`allowBackup="false"` plus both
 `backup_rules.xml` and `data_extraction_rules.xml`) for two reasons: restoring
@@ -245,36 +262,83 @@ Deliberately **absent**, and worth re-checking if a dependency is ever added:
   of dates; nothing schedules a local notification. See "Gaps" below.
 - **No exact-alarm permission** (`SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM`),
   confirmed absent from the merged manifest.
-- **No media or storage permission.** `file_picker` reaches storage through
+- **No media or storage permission.** `file_selector` reaches storage through
   the system document picker (`ACTION_OPEN_DOCUMENT`), which grants per-file
-  access without one. `share_plus` is outbound `ACTION_SEND` only, and
-  `path_provider` uses app-private directories.
+  access without one — including for the JPEG and PNG entries in the accepted
+  type list, which arrive as documents rather than through a media store, so
+  no `READ_MEDIA_IMAGES` is involved. `share_plus` is outbound `ACTION_SEND`
+  only, and `path_provider` uses app-private directories.
 - `url_launcher` adds `<queries>` entries, not permissions.
 
 ### iOS
 
-`ios/Runner/Info.plist` declares no `NS*UsageDescription` keys, because no
-permission-gated API is called. Nothing prompts the user.
+`ios/Runner/Info.plist` declares no `NS*UsageDescription` keys. Nothing prompts
+the user.
 
-This was **not** true until the stage-4b audit. The plist carried
-`NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription`, both left over
-from the original scaffold, and both worded as though documents were uploaded
-somewhere for analysis. Nothing in `lib/` has ever called a camera or
-photo-library API — `documents_screen.dart` uses
-`pickFiles(type: FileType.custom)`, which routes to
-`UIDocumentPickerViewController` and needs no permission. Both keys were
-removed. See `docs/audits/security.md` SEC-1.
+**The test for whether that is correct is the linked binary, not the call
+graph.** Apple's static scan looks for API symbols anywhere in the executable,
+so "no Dart code calls a camera" is not an argument it accepts. Builds 5 and 6
+were both rejected with **ITMS-90683** — missing `NSCameraUsageDescription` and
+`NSPhotoLibraryUsageDescription` — while `lib/` called neither API, because
+`file_picker` linked `DKImagePickerController`, `DKCamera`, `DKPhotoGallery`,
+`SDWebImage`, `SwiftyGif` and `TOCropViewController` into the binary
+unconditionally. Under Swift Package Manager, which is what Flutter 3.44 uses
+here, there is no equivalent of the CocoaPods `PICKER_MEDIA = false` opt-out,
+so this could not be configured away.
 
-One thing to know before adding a picker: `file_picker` links
-`DKImagePickerController` (and `DKCamera`, `DKPhotoGallery`, `SDWebImage`)
-unconditionally under Swift Package Manager, so the *binary* contains
-photo-library and camera code even though the app never reaches it. That is why
-removing the keys is safe today and why changing any call site to
-`FileType.image` / `.media` would need the matching purpose string put back —
-the picker would otherwise crash on open.
+`file_picker` was therefore replaced by **`file_selector`**, whose iOS
+implementation is one Swift file with no package dependencies presenting a
+`UIDocumentPickerViewController`. The claim is now verifiable against the
+artefact, and should be re-verified whenever an iOS dependency changes:
+
+```
+unzip -q build/ios/ipa/ByeByeJob.ipa -d /tmp/scan
+cd /tmp/scan/Payload/Runner.app
+strings -a Runner | grep -Ec 'UIImagePickerController|PHPhotoLibrary|DKImagePickerController|DKCamera|SDWebImage'
+# must print 0 — and as a control, UIDocumentPickerViewController must be > 0
+```
+
+**Adding any image-, media- or camera-picking package puts those symbols back**
+and makes the purpose strings mandatory again. If that ever becomes necessary,
+declare them with honest wording: a purpose string does *not* affect the
+privacy nutrition label (which is about data *collection*), so "Data Not
+Collected" would still be publishable — the defect the original audit found in
+these keys was the wording "upload document images for analysis", describing a
+server-side pipeline this product does not have.
+
+**Deployment target is iOS 15.0** (`IPHONEOS_DEPLOYMENT_TARGET` in all three
+configurations, and `platform :ios, '15.0'` in the Podfile — keep them in
+step). Raised from 13.0 because Apple warns on every upload below it and makes
+it a hard rejection from spring 2027. Nothing needed the lower floor; the only
+version-sensitive code is the grandfather receipt path, which is a file read
+plus a DER walk rather than a version-gated API. (StoreKit 2's
+`AppTransaction` remains unusable for it for a different reason: it is iOS 16+,
+so it would exclude part of the v1.0 buyer population it exists to serve.)
 
 `ITSAppUsesNonExemptEncryption` should be set to `false` at the compliance
 stage — the app uses no encryption beyond HTTPS in the system libraries.
+
+### iOS supply chain
+
+After the swap the iOS package graph has **no remote Swift Package
+dependencies at all** — every entry in
+`ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift`
+is a local path, and `Package.resolved` no longer exists because there is
+nothing left to pin. This closes `docs/audits/security.md` **SEC-5**, which was
+raised because three of `file_picker`'s six transitive packages were pinned to
+**mutable git branches** on a personal account (including one named `4.3.9`
+that looks like a tag and is not).
+
+The standing instruction that came with SEC-5 — "never run Xcode's *Update to
+Latest Package Versions*, keep `Package.resolved` committed" — is now moot
+rather than merely satisfied. If a future dependency reintroduces a
+`Package.resolved`, the instruction comes back with it.
+
+The Dart-side cost of the swap is six first-party federated packages from
+`flutter/packages` plus `http` and `web`, which arrive through
+`file_selector_web`. None are compiled into either mobile binary — nothing
+imports the web implementation off web — and all are version-pinned pub.dev
+releases from verified publishers rather than mutable refs.
 
 ---
 
